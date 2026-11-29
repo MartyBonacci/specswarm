@@ -601,6 +601,37 @@ eq "$CODE" "0" "…after which the setup is current for the newer plugin"
 setup check
 eq "$CODE" "0" "a teammate still on the older plugin is not told to go backwards"
 
+# ═════════════════════════════════════════════════════════════════════════════
+echo ""
+echo "[I] session start (hooks/orientation-hook.sh)"
+HOOK="${PLUGIN_DIR}/hooks/orientation-hook.sh"
+hook() { OUT=$(cd "$REPO" && printf '{}' | bash "$HOOK" 2>&1); CODE=$?; }
+new_repo
+put package.json "$PKG_V7"
+commit init
+hook
+eq "$OUT" '{"decision": "approve"}' "a repo with no stack laws: the hook says nothing"
+setup install
+hook
+eq "$OUT" '{"decision": "approve"}' "a current setup: the hook says nothing"
+{
+  printf '\n## The environment is read in one place\n\n> "Nothing reads the environment by hand."\n\n'
+  printf '```law\nid: env-in-one-place\ncheck: forbid\nfiles: app/**/*.ts\nexcept: app/lib/env.server.ts\npattern: process\\.env\\b\n```\n'
+} >> "$REPO/.specswarm/laws.md"
+commit laws
+BEFORE=$(git -C "$REPO" status --porcelain)
+hook
+if printf '%s' "$OUT" | jq -e . >/dev/null 2>&1; then ok "a stale setup: the hook emits one valid JSON object"; else bad "hook output is not valid JSON: $OUT"; fi
+has "$(printf '%s' "$OUT" | jq -r '.systemMessage')" "Stack laws need a look" "…with a line for the person"
+has "$(printf '%s' "$OUT" | jq -r '.hookSpecificOutput.additionalContext')" "/ss:init --laws" "…and the same line for the model, with the command to run"
+eq "$(printf '%s' "$OUT" | jq -r '.hookSpecificOutput.hookEventName')" "SessionStart" "…tagged as session-start context"
+eq "$(git -C "$REPO" status --porcelain)" "$BEFORE" "the hook writes nothing into the repo"
+printf '{"active": true, "feature_description": "checkout flow", "current_phase": "implement"}\n' > "$REPO/.specswarm/build-loop.state"
+hook
+MSG=$(printf '%s' "$OUT" | jq -r '.systemMessage')
+has "$MSG" "checkout flow" "during a build the usual orientation line is still there"
+has "$MSG" "Stack laws need a look" "…with the stack-law line after it"
+
 echo ""
 echo "Results: ${PASS} passed, ${FAIL} failed"
 if [ "$FAIL" -eq 0 ]; then

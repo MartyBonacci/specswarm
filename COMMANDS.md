@@ -21,12 +21,16 @@ These commands handle the vast majority of daily development work. **Start here*
 
 ### `/ss:init`
 
-Initialize SpecSwarm in your project with interactive setup wizard.
+Initialize SpecSwarm in your project with interactive setup wizard. Safe to re-run: it reconciles instead of overwriting.
 
 **Usage:**
 ```bash
 /ss:init
+/ss:init --laws                         # only the stack laws (v7.20.0)
+/ss:init --laws --laws-file rules.md    # headless: the owner's words come from a file
 ```
+
+**Stack laws (v7.20.0).** Your rules for the codebase, written the way you say them, each with a check that fails the build when the rule is broken. `/ss:init` writes them to `.specswarm/laws.md`, copies a small runner to `.specswarm/laws/run.sh` (it needs no plugin: add it to your lint or CI step), plants a mistake that proves each check works, and freezes the places that already break a law in a ledger that may only shrink. New code must follow the law; old code is converted over time. `bash .specswarm/laws/run.sh --help` lists the commands (`check`, `prove`, `freeze`, `tighten`, `count`).
 
 **What it does:**
 - Creates `.specswarm/` directory structure

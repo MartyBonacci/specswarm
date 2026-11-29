@@ -32,7 +32,8 @@
 # refused, never silently ignored: write one glob per alternative.
 #
 # Ledger  .specswarm/laws/<id>.ledger   "<count><TAB><path>" lines: old sites
-#         the law tolerates for now. A ledger may only shrink.
+#         the law tolerates for now. A ledger may only shrink. A site is one
+#         matching line (two matches on one line count once).
 # Proof   .specswarm/laws/<id>.proof/bad/<path>    must be flagged
 #         .specswarm/laws/<id>.proof/good/<path>   must not be flagged
 #         The proof runs before every check, so a law that stops catching its

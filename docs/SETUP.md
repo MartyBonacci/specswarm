@@ -39,7 +39,7 @@ Restart Claude Code to activate the plugin.
 /plugin list
 
 # You should see:
-# ss@MartyBonacci v7.19.4
+# ss@MartyBonacci v7.20.0
 ```
 
 ---
@@ -645,4 +645,4 @@ jobs:
 
 ---
 
-**SpecSwarm v7.19.4** — Complete setup guide
+**SpecSwarm v7.20.0** — Complete setup guide

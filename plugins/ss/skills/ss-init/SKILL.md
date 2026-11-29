@@ -1,7 +1,7 @@
 ---
 name: ss-init
 effort: low
-description: Initialize SpecSwarm for a project with constitution and standards. Triggers on setup/initialize/configure intent.
+description: Initialize or refresh SpecSwarm for a project - constitution, standards, and stack laws (your rules, each with a check that fails the build). Triggers on setup/initialize/configure intent.
 allowed-tools: AskUserQuestion, SlashCommand
 ---
 
