@@ -1,5 +1,5 @@
 ---
-description: The single default entry point (v7.17.0). Walks the full AUTO-MAGIC ladder — specify → assume-first clarify → plan → decisions → tasks → preflight → implement (slice gates + verify) → retrospective — pausing ONLY for the batched decision sheet, the assumptions review, sighted gates, and the ship blessing. Every phase command remains available as an escape hatch.
+description: "The automatic option (v7.17.0), for when you already know the plugin. One command walks the whole ladder for a feature (specify → assume-first clarify → plan → decisions → tasks → preflight → implement with slice gates and verify → retrospective), pausing ONLY for the batched decision sheet, the assumptions review, sighted gates, and the ship blessing. New to SpecSwarm? Start with /ss:build. The everyday commands are /ss:build, /ss:fix, /ss:modify and /ss:ship; every phase command remains available as an escape hatch."
 effort: high
 args:
   - name: feature_description

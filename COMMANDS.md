@@ -2,13 +2,13 @@
 
 Complete documentation for all SpecSwarm commands: **23 visible** + **11 internal** = **34 total**.
 
-**New in v7.17.0: `/ss:go` is the recommended default entry point** — it walks the full ladder (specify → assume-first clarify → plan+decisions → tasks → preflight → implement → verify → retrospective) pausing only for the assumptions review, the batched decision sheet, sighted gates, and the ship blessing. Everything below remains available as escape hatches.
+**Start with `/ss:init`, then `/ss:build`, `/ss:fix`, `/ss:modify` and `/ss:ship`.** `/ss:go` (v7.17.0) is the automatic option: one command walks the full ladder (specify → assume-first clarify → plan+decisions → tasks → preflight → implement → verify → retrospective), pausing only for the assumptions review, the batched decision sheet, sighted gates, and the ship blessing.
 
 ## Command Overview
 
 | Category | Commands | Count |
 |----------|----------|-------|
-| [Core Workflows](#core-workflows) | **go (v7.17.0)**, init, build, fix, modify, ship | 6 |
+| [Core Workflows](#core-workflows) | init, build, fix, modify, ship, go (v7.17.0, the automatic option) | 6 |
 | [Distinct Workflows](#distinct-workflows) | release, upgrade, rollback, status, metrics | 5 |
 | [Autonomous Loop (v7.1.0–v7.18.0)](#autonomous-loop-v710v7100) | preflight, notify, intervention, verify, retrospective, decisions, dry-run, watchdog, overnight, bakeoff, conduct, mentor-init | 12 |
 | [Internal Commands](#internal-commands) | specify, clarify, plan, tasks, implement, validate, analyze-quality, bugfix, hotfix, complete, constitution | 11 |
@@ -18,14 +18,6 @@ Complete documentation for all SpecSwarm commands: **23 visible** + **11 interna
 ## Core Workflows
 
 These commands handle the vast majority of daily development work. **Start here** if you're new to SpecSwarm.
-
-### `/ss:go` (v7.17.0)
-
-The single default entry point: `/ss:init` once, then `/ss:go "<feature description>"` and the full AUTO-MAGIC ladder runs itself — specify → assume-first clarify (+assumptions review) → plan → decisions (batched sheet) → tasks → preflight → implement (slice gates + verify drain) → retrospective → ship-blessing handover. Driven by the `go-loop-hook.sh` Stop hook keyed on `.specswarm/go-loop.state`; `/ss:build` and its state machine are untouched. Abort any time: `rm .specswarm/go-loop.state`.
-
-**Usage:** `/ss:go "<feature description>" [--quality N]`
-
-*Origin lesson: the ~4-touchpoint chunk (kickoff, one batched decision sitting, sighted gate, ship blessing) was production's steady state — SS now makes it the default instead of the reward for expertise.*
 
 ### `/ss:init`
 
@@ -226,6 +218,14 @@ Validate quality, merge to parent branch, and complete feature.
 
 **Related internal commands:** `complete`, `analyze-quality`
 
+### `/ss:go` (v7.17.0)
+
+The automatic option: `/ss:init` once, then `/ss:go "<feature description>"` and the full AUTO-MAGIC ladder runs itself — specify → assume-first clarify (+assumptions review) → plan → decisions (batched sheet) → tasks → preflight → implement (slice gates + verify drain) → retrospective → ship-blessing handover. Driven by the `go-loop-hook.sh` Stop hook keyed on `.specswarm/go-loop.state`; `/ss:build` and its state machine are untouched. Abort any time: `rm .specswarm/go-loop.state`.
+
+**Usage:** `/ss:go "<feature description>" [--quality N]`
+
+*Origin lesson: the ~4-touchpoint chunk (kickoff, one batched decision sitting, sighted gate, ship blessing) was production's steady state — SS now offers it as one command instead of the reward for expertise.*
+
 ---
 
 ## Distinct Workflows
@@ -358,7 +358,7 @@ Feature-level orchestration metrics and analytics from completed features.
 
 ## Autonomous Loop (v7.1.0–v7.10.0)
 
-These commands implement SpecSwarm's autonomous chunk execution loop (v7.17.0 adds /ss:go, which chains them into one default entry point). They compose with the core 5 — none of them replace any existing command; each adds a specific automation surface. Together they replace the dual mentor↔builder session pattern.
+These commands implement SpecSwarm's autonomous chunk execution loop (v7.17.0 adds /ss:go, which chains them into one command). They compose with the core 5 — none of them replace any existing command; each adds a specific automation surface. Together they replace the dual mentor↔builder session pattern.
 
 ### `/ss:preflight` (v7.1.0)
 

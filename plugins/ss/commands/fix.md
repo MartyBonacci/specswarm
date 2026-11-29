@@ -1,5 +1,5 @@
 ---
-description: "[migrating to /ss:fix] Fix bugs with test-driven approach and automatic retry"
+description: "Fix a bug test-first: a failing regression test, then the fix, with automatic retry."
 effort: max
 args:
   - name: bug_description

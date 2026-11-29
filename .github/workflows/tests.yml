@@ -1,0 +1,41 @@
+name: tests
+
+# Runs every fixture suite in plugins/ss/test-fixtures/ (no model calls: the
+# suites use scratch dirs and a stand-in `claude`).
+#
+# main is what every install updates from, so the suites run on every branch
+# push and every pull request: run them on a branch before merging.
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  fixtures:
+    name: fixtures (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    # Linux must pass. macOS reports without blocking: no suite here had ever
+    # been run on a Mac when this workflow was added (v7.19.4). Remove this
+    # line once the macOS job has been green.
+    continue-on-error: ${{ matrix.os == 'macos-latest' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tools the suites use
+        run: |
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            brew install flock jq
+          else
+            command -v jq >/dev/null || sudo apt-get install -y jq
+          fi
+          bash --version | head -1
+
+      - name: Run every fixture suite
+        run: bash plugins/ss/test-fixtures/run-all.sh

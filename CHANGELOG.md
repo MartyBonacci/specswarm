@@ -5,6 +5,37 @@ All notable changes to SpecSwarm and SpecSwarm plugins will be documented in thi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.19.4] - 2026-11-28 - Repairs: the front door, a quiet session start, and the conduct fixes the pilot already had
+
+A review of how the plugin reads to someone who has just installed it, and of how the published conduct dispatcher compares with the pilot it was extracted from. Nothing here adds a workflow. Each item is a defect with a reproduction, and `plugins/ss/test-fixtures/v7.19.4-repairs.sh` holds a check for it that fails on v7.19.3.
+
+### Fixed
+
+- **Nine command descriptions still began "[migrating to /ss:…]"** (build, fix, modify, ship, status, metrics, upgrade, release, rollback), left from the v6 rename. Descriptions are what Claude reads when someone asks how to use the plugin, so a fresh session recommended `init → go → ship` and never named `/ss:build`. Each description now says what its command does.
+- **Opening a session no longer dirties the repo.** `hooks/references-verify.sh` appended a `references_verify` event to `.specswarm/audit.jsonl` at every session start. In a project that commits `.specswarm/`, every session and every headless builder left an uncommitted change before doing any work. Nothing read the event. The hook still verifies references and still warns when one is missing; it no longer writes.
+- **`/ss:conduct` without `flock` (stock macOS) reported "tree busy"** about a lock nobody held, and left a lock file behind. The dispatcher now looks for `flock`, `claude` and `python3` first, and stops with exit 2 and the install line before it writes anything.
+- **A conduct config missing an optional key ended the dispatch with exit 1 and no message** (`set -e -o pipefail` plus a `grep` that found nothing). Every key except `BUILDER_DIR` is now optional in fact.
+- **The dispatcher's cost line overstated resumed runs.** `total_cost_usd` is the session's total, so a `--resume` run printed every earlier run's cost again. `cost_usd` prints what it always did; a resumed run now also prints `this_run_usd`.
+- **Constitution rules did not run on machines without GNU `timeout`.** `hooks/constitution-dispatcher.sh` captured "timeout: command not found" and reported it as a rule warning on every edit, while the rule never ran. The same missing command made `/ss:watchdog` log every cycle as failed. Both now go through `lib/portable.sh` (`ss_run_capped`), which uses `timeout`, `gtimeout`, or neither.
+- **ss-status showed "building" for any leftover lock file** when `flock` was missing.
+- **Hook commands broke when the plugin sat under a path containing a space.** All nine commands in `hooks/hooks.json` used `${CLAUDE_PLUGIN_ROOT}` without quotes (`claude plugin validate` reported nine warnings). They are quoted now, and the validator reports none.
+
+### Changed
+
+- **The front door is `/ss:init`, then `/ss:build`, `/ss:fix`, `/ss:modify`, `/ss:ship`.** `/ss:go` is described as the automatic option (one command for the whole ladder) instead of "the single default entry point". No command changed behaviour; the README, COMMANDS, the cheat sheet and the `go` description changed wording. (v7.17.0 planned to deprecate `/ss:build` "once /ss:go is proven". The four commands are what the guides teach, and they stay.)
+- **`/ss:conduct` builders no longer inherit an API key from the launching shell** (new config key `BUILDER_AUTH`, default `login`). A headless `claude --print` uses `ANTHROPIC_API_KEY` from the environment without asking; in the pilot, a shell that had sourced the app's `.env` billed an hour of opus to the API account instead of the subscription. The dispatcher prints an `auth:` line whenever it withholds a key, and a hint if the builder then cannot log in. **If a key is how you authenticate, set `BUILDER_AUTH=api-key` in `.specswarm/conduct/config`.**
+
+### Added
+
+- **Conduct dispatcher, from the pilot's August to November fixes:** a fixed eight-line report header appended to every prompt (`REPORT_HEADER`, `OWNER`); a role line telling the builder that the tree lock is its own (a builder once read the lock file, decided another run was live, and stood down: three dead dispatches); optional tree guards `REQUIRE_DIR` and `NEVER_BUILD_IN` for projects with parallel lanes.
+- **`SS_NOTIFY=off`** silences `ss_notify` (CI and test suites).
+- **CI.** `.github/workflows/tests.yml` runs every suite in `plugins/ss/test-fixtures/` through `run-all.sh`, on Linux and (reporting only, for now) on macOS. Until this release nothing ran them.
+
+### Known, not changed
+
+- `hooks/quality-check.sh` (lint and typecheck after each edit during a build) works out its findings in a child shell and never reports them: with a linter that fails, the hook answers plain "approve" and logs `has_issues: false`. Fixing it switches on a check that has not been running for anyone, so it waits for a release of its own.
+- The macOS items above were tested on Linux with the tools removed from `PATH`. They have not been run on a Mac.
+
 ## [7.19.3] - 2026-08-02 - ss-status: "safe to close" now sees session shells, not just builders
 
 Marty's screenshot caught the segment lying: "✓ builders idle — safe to close" while the mentor's verification suite ran in a session background shell (Claude Code's own UI showed "1 shell still running"). Builder locks were the segment's whole model of "work in flight" — but session shells die with the session, so they're exactly what "safe to close" is about.

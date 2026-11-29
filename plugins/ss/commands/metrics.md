@@ -1,6 +1,6 @@
 ---
 name: feature-metrics
-description: "[migrating to /ss:metrics] Feature-level metrics and analytics dashboard"
+description: "Feature-level metrics and analytics dashboard"
 command_type: project
 effort: low
 model: claude-haiku-4-5

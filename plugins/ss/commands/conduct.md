@@ -61,7 +61,7 @@ Write the prompt to a file (e.g. `dispatch/prompts/<name>.md` or a scratch path)
 6. **TESTS** — RED-first where a defect is claimable; name the exact suites/configs.
 7. **GATES — a TARGETED set.** Name each gate command. Wide sweeps belong to YOUR verification pass, not the builder's budget.
 8. **BUDGET + COMMIT DISCIPLINE** — wall-clock budget, then verbatim: *"Commit PER COMPLETED ITEM. If you near the budget: COMMIT everything verified, write an honest partial report naming exactly what is un-run, and end — never die silent, never background-and-await."* If the builder may push, name the exact leaf branch: pushes go to **the feature branch named in the header only — never to a shared branch** (`main`/`dev`/`sprint`) on the builder's own initiative. Promotion up the hierarchy is always a separate **ship dispatch** you author after the human's blessing, naming the exact merge (`<leaf> → <parent>`) — the builder executes that merge too (it is the hands for all repo writes); the blessing chain is the authorization.
-9. **REPORT** — require: commit hashes per item (*"a report without hashes is an unfinished report"*), gate outputs verbatim (counts, not adjectives), honest limits, and a final `DISPATCH_RESULT: <ok|blocked|partial> …` sentinel line. If decisions surfaced that need the human: 2-4 options each + recommended default, written so AskUserQuestion can present them verbatim.
+9. **REPORT** — the dispatcher appends a fixed eight-line report header to every prompt by itself (VERDICT, TIP, GATES, FILES, DEVIATIONS, DECISIONS, REDS, RESIDUE — see §2), so you never write that part. In your own REPORT section require what is specific to this slice: commit hashes per item (*"a report without hashes is an unfinished report"*), gate outputs verbatim (counts, not adjectives), honest limits, and a final `DISPATCH_RESULT: <ok|blocked|partial> …` sentinel line. If decisions surfaced that need the human: 2-4 options each + recommended default, written so AskUserQuestion can present them verbatim.
 
 ## 2. Dispatch
 
@@ -74,6 +74,17 @@ bash "${CLAUDE_PLUGIN_ROOT}/lib/conduct/dispatch.sh" <name> --timeout <secs> < <
 
 Exit 3 = tree busy (another dispatch holds the lock — wait, never force). The run lands in `.specswarm/conduct/runs/<ts>-<name>/` with `prompt.md`, `output.json`, `result.md`, `stderr.log`, `meta`, `exit-code`. The printed `session_id` is your `--resume` handle.
 
+**What the dispatcher does on every run, so nobody has to remember it (v7.19.4):**
+
+- **Report header.** Appends the eight-line report format to the prompt. The builder's `result.md` then opens with `VERDICT:`, `TIP:`, `GATES:`, `FILES:`, `DEVIATIONS:`, `DECISIONS FOR <owner>:`, `REDS:`, `RESIDUE:`. Read those eight lines first; open the rest on a red or a doubt. `OWNER=<name>` in the config names the person in the DECISIONS line. `REPORT_HEADER=off` turns the header off.
+- **Role line.** Tells the builder it is the headless builder and that the tree lock is its own dispatcher's, so a builder never reads the lock file and stands down.
+- **Authentication.** With the default `BUILDER_AUTH=login`, an `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN` in your shell is **not** passed to the builder, and the dispatcher prints an `auth:` line saying so. The builder uses this machine's Claude Code login. If a key is how you authenticate, set `BUILDER_AUTH=api-key` in the config. (A headless run uses a key from the environment without asking; the pilot paid API rates for an hour of opus that way.)
+- **Cost.** `cost_usd` is the total for the builder's session. On a `--resume` run it includes every earlier run of that session, so the dispatcher also prints `this_run_usd`, the cost of this dispatch alone.
+- **Tree guards (optional).** `REQUIRE_DIR=1` refuses a dispatch that does not name its tree with `--dir`. `NEVER_BUILD_IN=/abs/tree:/abs/other` lists trees no builder may work in (for example the tree a running dev server serves).
+- **Missing tools.** If `flock`, `claude` or `python3` is not on PATH, the dispatcher stops with exit 2 and says what to install, before it writes anything. Stock macOS has no `flock`: `brew install flock`.
+
+Exit 2 = usage, config, or a missing tool (read the message; nothing was started).
+
 ## 3. Independent verification (NON-NEGOTIABLE)
 
 The builder's `result.md` is a *claim*, not a fact. The pilot caught a builder that finished all work, reported "everything green," and exited with the **entire diff uncommitted** — the tell was a report listing files but no commit hashes. Verify yourself, in this order:
@@ -84,7 +95,8 @@ set -o pipefail   # FIRST. A gate piped through tail/grep without pipefail
                   # slice over a RED suite because `… | tail -1` exited 0.
 
 RUN=.specswarm/conduct/runs/<ts>-<name>
-cat "$RUN/result.md"                      # read the claim
+head -8 "$RUN/result.md"                  # the eight-line header first (v7.19.4)
+cat "$RUN/result.md"                      # then the full claim
 git -C "$BUILDER_DIR" symbolic-ref -q HEAD    # detached HEAD = restore branch FIRST
 git -C "$BUILDER_DIR" log --oneline <base>..HEAD   # commits ACTUALLY landed?
 git -C "$BUILDER_DIR" status --short          # uncommitted leftovers?

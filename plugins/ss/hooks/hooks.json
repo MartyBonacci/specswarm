@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/setup-hook.sh"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/setup-hook.sh\""
           }
         ]
       }
@@ -16,11 +16,11 @@
         "hooks": [
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/orientation-hook.sh"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/orientation-hook.sh\""
           },
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/references-verify.sh"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/references-verify.sh\""
           }
         ]
       }
@@ -31,15 +31,15 @@
         "hooks": [
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/quality-check.sh"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/quality-check.sh\""
           },
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/constitution-dispatcher.sh"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/constitution-dispatcher.sh\""
           },
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/tasks-completion-detector.sh"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/tasks-completion-detector.sh\""
           }
         ]
       }
@@ -49,15 +49,15 @@
         "hooks": [
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/stop-hook.sh"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/stop-hook.sh\""
           },
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/go-loop-hook.sh"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/go-loop-hook.sh\""
           },
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/verify-queue-prompt.sh"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/verify-queue-prompt.sh\""
           }
         ]
       }

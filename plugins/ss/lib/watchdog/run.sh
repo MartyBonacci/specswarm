@@ -16,6 +16,8 @@ PLUGIN_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../.." && pwd)
 source "${PLUGIN_DIR}/lib/watchdog/state.sh"
 # shellcheck disable=SC1091
 source "${PLUGIN_DIR}/lib/watchdog/check-cycle.sh"
+# shellcheck disable=SC1091
+source "${PLUGIN_DIR}/lib/portable.sh"
 
 PID_FILE=$(ss_watchdog_pid_file)
 LOG_FILE=$(ss_watchdog_log_file)
@@ -40,7 +42,10 @@ CHECK_SCRIPT="${PLUGIN_DIR}/lib/watchdog/check-cycle.sh"
 
 while true; do
   # Bounded — never let a single cycle hang the loop
-  if ! timeout 60 bash "$CHECK_SCRIPT" >> "$LOG_FILE" 2>&1; then
+  # ss_run_capped (v7.19.4): the same 60-second cap on machines without GNU
+  # `timeout`. There, `! timeout …` was always true, so every cycle was logged
+  # as failed and the check itself never ran.
+  if ! ss_run_capped 60 bash "$CHECK_SCRIPT" >> "$LOG_FILE" 2>&1; then
     ss_watchdog_log "check-cycle returned non-zero or timed out — continuing loop"
   fi
   sleep "$INTERVAL"

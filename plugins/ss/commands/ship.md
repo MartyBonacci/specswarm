@@ -1,5 +1,5 @@
 ---
-description: "[migrating to /ss:ship] Quality-gated merge to parent branch"
+description: "Finish a feature: quality gate, then merge the feature branch into its parent branch."
 effort: high
 args:
   - name: --force-quality

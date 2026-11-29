@@ -44,6 +44,18 @@ fi
 # Hard cap on dispatcher work to avoid slowing down edits
 TIMEOUT_SECONDS=2
 
+# The cap must work without GNU `timeout` (v7.19.4). On a stock Mac the old
+# `timeout 2 bash "$hook"` line captured "timeout: command not found" as the
+# hook's output and reported it as a rule warning on every edit, while the rule
+# itself never ran.
+PORTABLE_LIB="$(dirname "$0")/../lib/portable.sh"
+if [ -f "$PORTABLE_LIB" ]; then
+  # shellcheck disable=SC1090
+  source "$PORTABLE_LIB"
+else
+  ss_run_capped() { shift; "$@"; }   # degraded: no cap, but the rule still runs
+fi
+
 # Run each generated hook and bucket output by severity marker.
 # Hooks emit one of two prefixes on the first stderr line:
 #   🚫 → block-severity violation (PostToolUse decision=block + reason)
@@ -57,7 +69,7 @@ for hook in "$GENERATED_DIR"/*.sh; do
   [ -f "$hook" ] || continue
   [ -x "$hook" ] || chmod +x "$hook" 2>/dev/null || true
 
-  HOOK_OUTPUT=$(timeout "$TIMEOUT_SECONDS" bash "$hook" "$FILE_PATH" 2>&1 1>/dev/null || true)
+  HOOK_OUTPUT=$(ss_run_capped "$TIMEOUT_SECONDS" bash "$hook" "$FILE_PATH" 2>&1 1>/dev/null || true)
   [ -z "$HOOK_OUTPUT" ] && continue
 
   if echo "$HOOK_OUTPUT" | head -n1 | grep -q "🚫"; then

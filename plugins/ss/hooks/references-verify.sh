@@ -53,17 +53,12 @@ while IFS=$'\t' read -r name path verify_file rationale; do
   fi
 done < <(ss_references_codebases)
 
-# Audit log if available
-AUDIT_LIB="${PLUGIN_DIR}/lib/audit-logger.sh"
-if [ -f "$AUDIT_LIB" ]; then
-  # shellcheck disable=SC1090
-  source "$AUDIT_LIB" 2>/dev/null || true
-  if declare -f audit_log >/dev/null 2>&1; then
-    audit_log "references_verify" \
-      present_count="$PRESENT_COUNT" \
-      missing_count="${#MISSING[@]}" 2>/dev/null || true
-  fi
-fi
+# No audit event here (removed in v7.19.4). This hook runs at EVERY session
+# start, and its `references_verify` event went into .specswarm/audit.jsonl,
+# a file many projects commit. So opening a session dirtied the work tree, and
+# every headless builder left an uncommitted change behind before it had done
+# anything. Nothing ever read the event. A session-start hook reads; it does
+# not write into the repo.
 
 # Build the system message — keep it tight, one line per missing reference
 if [ "${#MISSING[@]}" -eq 0 ]; then
