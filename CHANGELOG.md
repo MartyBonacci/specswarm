@@ -5,9 +5,9 @@ All notable changes to SpecSwarm and SpecSwarm plugins will be documented in thi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [7.19.4] - 2026-11-28 - Repairs: the front door, a quiet session start, and the conduct fixes the pilot already had
+## [7.19.4] - 2026-11-29 - Repairs: the front door, a quiet session start, the conduct fixes the pilot already had, and a stock Mac
 
-A review of how the plugin reads to someone who has just installed it, and of how the published conduct dispatcher compares with the pilot it was extracted from. Nothing here adds a workflow. Each item is a defect with a reproduction, and `plugins/ss/test-fixtures/v7.19.4-repairs.sh` holds a check for it that fails on v7.19.3.
+A review of how the plugin reads to someone who has just installed it, of how the published conduct dispatcher compares with the pilot it was extracted from, and the first run of the fixture suites on a Mac. Nothing here adds a workflow. Each item is a defect with a reproduction, and `plugins/ss/test-fixtures/v7.19.4-repairs.sh` holds a check for it that fails on v7.19.3.
 
 ### Fixed
 
