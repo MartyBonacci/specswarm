@@ -27,6 +27,8 @@
 #       generation (also through a symlinked project path), the preflight
 #       report, memory counts, agent seeds, tool detection. The behaviour
 #       checks prove something only where bash 3.2 is real: the macOS CI job.
+#   [J] Rule hooks on bash 5.2 and later: a rule pattern containing "&" reaches
+#       the generated hook unchanged.
 #
 # Hermetic: HOME, PATH and git config all point into a scratch dir. PATH holds
 # the stand-in claude plus links to the system tools MINUS any real `claude`,
@@ -737,6 +739,41 @@ eq "$OUT" "found" "a tool switched on through MCP_<NAME>_ENABLED is found"
 OUT=$(cd "$SCRATCH" && MCP_PLAYWRIGHT_ENABLED=1 libcall tool-detector.sh with_fallback chrome-devtools playwright error echo ran 2>&1)
 has "$OUT" "Falling back to playwright" "the fallback tool is chosen when only it is available"
 has "$OUT" "ran" "…and the command runs"
+
+# ═════════════════════════════════════════════════════════════════════════════
+echo ""
+echo "[J] rule hooks on bash 5.2 and later"
+# From bash 5.2 an "&" in the replacement of ${text//find/replacement} means
+# "the text that matched" (shopt patsub_replacement, on by default). The
+# generator fills its templates that way, so a rule pattern containing "&" was
+# written to the hook as garbage and the rule never matched. The opposite end
+# from [I]: this one only shows on a NEW bash.
+AMP="$SCRATCH/amp"
+mkdir -p "$AMP/.specswarm" "$AMP/src"
+git -C "$AMP" init -q
+cat > "$AMP/.specswarm/constitution.md" <<'EOF'
+# Constitution
+
+## Flags are combined in one place
+<!-- specswarm-rule: no-pattern -->
+<!-- path-glob: src/*.js -->
+<!-- bad-pattern: READ&&WRITE -->
+<!-- summary: Flags are combined in one place & nowhere else -->
+EOF
+PATSUB=$(cd "$AMP" && bash -c 'source "$1"
+  before=$(shopt -p patsub_replacement 2>/dev/null)
+  generate_constitutional_hooks .specswarm/constitution.md .specswarm/hooks/generated >/dev/null 2>&1
+  after=$(shopt -p patsub_replacement 2>/dev/null)
+  if [ "$before" = "$after" ]; then echo same; else echo "changed: $before -> $after"; fi' _ "$PLUGIN_DIR/lib/constitution-parser.sh")
+H_AMP=$(find "$AMP/.specswarm/hooks/generated" -name '*.sh' 2>/dev/null | head -1)
+H_TEXT=$(cat "$H_AMP" 2>/dev/null)
+has "$H_TEXT" "grep -qE 'READ&&WRITE'" "a rule pattern containing & reaches the hook unchanged"
+has "$H_TEXT" "Flags are combined in one place & nowhere else" "…and so does a summary containing &"
+hasnt "$H_TEXT" "__BAD_PATTERN__" "…and no placeholder is left in the hook"
+printf 'const mode = READ&&WRITE;\n' > "$AMP/src/flags.js"
+ERR=$( (cd "$AMP" && bash "$H_AMP" "$AMP/src/flags.js") 2>&1 )
+has "$ERR" "Flags are combined in one place" "…and the hook fires on a file that breaks the rule"
+eq "$PATSUB" "same" "the generator leaves the caller's shell options as it found them"
 
 if [ "$FAIL" -gt 0 ] && [ -f "$SCRATCH/dispatch.log" ] && { [ -n "${CI:-}" ] || [ -n "${SS_TEST_VERBOSE:-}" ]; }; then
   echo ""

@@ -56,14 +56,29 @@ __ss_const_render() {
   local content
   content=$(cat "$template")
 
+  # bash 5.2 and later read "&" in a replacement as "the text that matched"
+  # (shopt patsub_replacement, on by default), so a rule pattern or summary
+  # containing "&" reached the hook as garbage. Switch that off while the
+  # template is filled, and put it back after. Older bash has no such option
+  # and already takes "&" as itself.
+  local patsub_was_on=""
+  if shopt -q patsub_replacement 2>/dev/null; then
+    patsub_was_on=1
+    shopt -u patsub_replacement
+  fi
+
   local pair key val placeholder
   for pair in "$@"; do
     key="${pair%%=*}"
     val="${pair#*=}"
     placeholder="__${key}__"
-    # Bash native string replace is escape-safe on the replacement side.
+    # Bash native string replace keeps backslashes on the replacement side.
     content="${content//${placeholder}/${val}}"
   done
+
+  if [ -n "$patsub_was_on" ]; then
+    shopt -s patsub_replacement
+  fi
 
   printf '%s\n' "$content" > "$out"
   chmod +x "$out" 2>/dev/null || true
