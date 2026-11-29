@@ -83,35 +83,39 @@ __ss_detect_task_seeds() {
   local lines
   lines=$(grep -E '^\s*-?\s*\[[ xX]\]' "$tasks_file" 2>/dev/null | tr '[:upper:]' '[:lower:]')
 
-  # Generic patterns: count keywords across task descriptions
-  declare -A counts
+  # Generic patterns: count keywords across task descriptions.
+  # One plain counter per task type. This was a bash associative array, which
+  # bash 3.2 (the bash on a stock Mac) does not have.
+  local n_react=0 n_api=0 n_migration=0 n_test=0 n_port=0 n_refactor=0 n_docs=0
   while IFS= read -r line; do
     [ -z "$line" ] && continue
     case "$line" in
-      *"react component"*|*"<component"*|*"create component"*) counts[react-component]=$((${counts[react-component]:-0}+1)) ;;
+      *"react component"*|*"<component"*|*"create component"*) n_react=$((n_react+1)) ;;
     esac
     case "$line" in
-      *"api endpoint"*|*"rest endpoint"*|*"http endpoint"*|*"add route"*) counts[api-endpoint]=$((${counts[api-endpoint]:-0}+1)) ;;
+      *"api endpoint"*|*"rest endpoint"*|*"http endpoint"*|*"add route"*) n_api=$((n_api+1)) ;;
     esac
     case "$line" in
-      *"migration"*|*"add column"*|*"alter table"*|*"create table"*) counts[migration]=$((${counts[migration]:-0}+1)) ;;
+      *"migration"*|*"add column"*|*"alter table"*|*"create table"*) n_migration=$((n_migration+1)) ;;
     esac
     case "$line" in
-      *"unit test"*|*"integration test"*|*"e2e test"*|*"add test"*|*"write test"*) counts[test]=$((${counts[test]:-0}+1)) ;;
+      *"unit test"*|*"integration test"*|*"e2e test"*|*"add test"*|*"write test"*) n_test=$((n_test+1)) ;;
     esac
     case "$line" in
-      *"port "*|*"convert "*|*"migrate "*|*"translate "*) counts[port]=$((${counts[port]:-0}+1)) ;;
+      *"port "*|*"convert "*|*"migrate "*|*"translate "*) n_port=$((n_port+1)) ;;
     esac
     case "$line" in
-      *"refactor "*|*"simplify "*|*"clean up "*|*"consolidate "*) counts[refactor]=$((${counts[refactor]:-0}+1)) ;;
+      *"refactor "*|*"simplify "*|*"clean up "*|*"consolidate "*) n_refactor=$((n_refactor+1)) ;;
     esac
     case "$line" in
-      *"document "*|*"docstring"*|*"jsdoc"*|*"readme"*) counts[docs]=$((${counts[docs]:-0}+1)) ;;
+      *"document "*|*"docstring"*|*"jsdoc"*|*"readme"*) n_docs=$((n_docs+1)) ;;
     esac
   done <<< "$lines"
 
-  for key in "${!counts[@]}"; do
-    local n=${counts[$key]}
+  local key n
+  for key in react-component:$n_react api-endpoint:$n_api migration:$n_migration test:$n_test port:$n_port refactor:$n_refactor docs:$n_docs; do
+    n="${key##*:}"
+    key="${key%:*}"
     [ "$n" -ge 3 ] || continue
     case "$key" in
       react-component) echo "react-component-implementer|React component|react component|Implement React components matching the existing patterns and styling system." ;;

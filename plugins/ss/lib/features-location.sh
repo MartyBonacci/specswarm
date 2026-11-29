@@ -47,7 +47,7 @@ get_features_dir() {
       echo ""
 
       # Count migrated features
-      local feature_count=$(find "$new_location" -maxdepth 1 -type d -name '[0-9][0-9][0-9]-*' 2>/dev/null | wc -l)
+      local feature_count=$(find "$new_location" -maxdepth 1 -type d -name '[0-9][0-9][0-9]-*' 2>/dev/null | wc -l | tr -d ' ')
       if [ "$feature_count" -gt 0 ]; then
         echo "Migrated $feature_count feature(s)"
         echo ""

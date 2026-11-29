@@ -125,7 +125,7 @@ ss_overnight_classify() {
     # is empty/ends awaiting something, this is the yield-await signature:
     # the run backgrounded its gates and ended its turn.
     local out_size=0
-    [ -f "$output_file" ] && out_size=$(wc -c < "$output_file")
+    [ -f "$output_file" ] && out_size=$(wc -c < "$output_file" | tr -d ' ')
     if [ "$dirty_count" -gt 0 ] || [ "$out_size" -lt 200 ] \
        || grep -qiE 'background|running in the background|awaiting|will (check|report) back|once (it|the .*) (completes|finishes)' "$output_file" 2>/dev/null; then
       echo "yield-await"

@@ -55,8 +55,10 @@ cat > "$A_TASKS" <<'EOF'
 - [ ] T003 Add Cargo feature flag `parallel` to crate root
 EOF
 ( cd "$A_REPO" && git add -A && git commit -qm init )
-# Flip T001 and T002 (Go + Python tasks), leave T003
-sed -i 's/- \[ \] T001/- [X] T001/; s/- \[ \] T002/- [x] T002/' "$A_TASKS"
+# Flip T001 and T002 (Go + Python tasks), leave T003.
+# The suffix is attached to -i because that is the one form both GNU sed and
+# the Mac's BSD sed accept; the backup it leaves is removed at once.
+sed -i.bak 's/- \[ \] T001/- [X] T001/; s/- \[ \] T002/- [x] T002/' "$A_TASKS" && rm -f "$A_TASKS.bak"
 NEW=$(bash "${PLUGIN_DIR}/lib/verify/detect-completion.sh" >/dev/null 2>&1; \
       source "${PLUGIN_DIR}/lib/verify/detect-completion.sh"; ss_detect_newly_checked "$A_TASKS" | tr '\n' ' ')
 NEW=$(echo "$NEW" | xargs)

@@ -13,9 +13,19 @@ FILE_PATH="${1:-}"
 
 # Normalize path against repo root so the path-glob can use the relative form
 # (e.g., `src/**/*.ts` rather than a machine-specific absolute path).
-REPO_ROOT=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
-case "$FILE_PATH" in
-  "$REPO_ROOT"/*) REL_PATH="${FILE_PATH#"$REPO_ROOT"/}" ;;
+# git answers with the PHYSICAL path of the repo, so the file's folder is
+# resolved the same way before the two are compared. Without that, a project
+# reached through a symlink (on macOS every temp folder is one) matched no
+# glob and the rule stayed silent.
+REPO_ROOT=$(git rev-parse --show-toplevel 2>/dev/null || pwd -P)
+REAL_DIR=$(cd "$(dirname "$FILE_PATH")" 2>/dev/null && pwd -P) || REAL_DIR=""
+if [ -n "$REAL_DIR" ]; then
+  REAL_PATH="${REAL_DIR}/$(basename "$FILE_PATH")"
+else
+  REAL_PATH="$FILE_PATH"
+fi
+case "$REAL_PATH" in
+  "$REPO_ROOT"/*) REL_PATH="${REAL_PATH#"$REPO_ROOT"/}" ;;
   *)              REL_PATH="$FILE_PATH" ;;
 esac
 

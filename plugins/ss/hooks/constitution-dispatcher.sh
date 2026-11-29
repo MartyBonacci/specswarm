@@ -41,6 +41,16 @@ if [ ! -f "$FILE_PATH" ]; then
   exit 0
 fi
 
+# Hand the hooks the PHYSICAL path of the file (v7.19.4). A generated hook
+# compares the path with git's answer for the repo root, which is always
+# physical. Through a symlinked project path the two never matched, so no rule
+# fired and nothing said so. Hooks are never regenerated, so the ones already
+# on disk are fixed here rather than in the template alone.
+REAL_DIR=$(cd "$(dirname "$FILE_PATH")" 2>/dev/null && pwd -P) || REAL_DIR=""
+if [ -n "$REAL_DIR" ]; then
+  FILE_PATH="${REAL_DIR}/$(basename "$FILE_PATH")"
+fi
+
 # Hard cap on dispatcher work to avoid slowing down edits
 TIMEOUT_SECONDS=2
 

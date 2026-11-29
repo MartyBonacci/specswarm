@@ -142,7 +142,7 @@ ss_overnight_log "claude --print exited with code ${CLAUDE_EXIT}"
 classify_current() {
   END_COMMIT=$(git -C "$REPO_ROOT" rev-parse HEAD 2>/dev/null || echo "")
   COMMITS_ADDED=$(git -C "$REPO_ROOT" rev-list --count "${START_COMMIT}..${END_COMMIT}" 2>/dev/null || echo 0)
-  DIRTY_COUNT=$(git -C "$REPO_ROOT" status --porcelain 2>/dev/null | wc -l)
+  DIRTY_COUNT=$(git -C "$REPO_ROOT" status --porcelain 2>/dev/null | wc -l | tr -d ' ')
   MODE=$(ss_overnight_classify "$CLAUDE_EXIT" "$OVERNIGHT_OUTPUT_FILE" "$COMMITS_ADDED" "$DIRTY_COUNT")
   ss_overnight_log "end commit:   ${END_COMMIT:0:12} (${COMMITS_ADDED} new commit(s), ${DIRTY_COUNT} dirty path(s))"
   ss_overnight_log "classified:   ${MODE}"

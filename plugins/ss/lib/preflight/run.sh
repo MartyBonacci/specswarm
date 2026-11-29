@@ -116,20 +116,25 @@ CHECKS=(
   "ground-truth-bias"
 )
 
-declare -A STATUS
-declare -A SUMMARY
-declare -A DETAILS
+# Results live in three plain arrays indexed like CHECKS. They were associative
+# arrays, which bash 3.2 (the bash on a stock Mac) does not have: there this
+# script stopped at the first declaration, before running a single check.
+STATUS=()
+SUMMARY=()
+DETAILS=()
 OVERALL=0  # 0=pass, 1=warn, 2=fail
 
-for name in "${CHECKS[@]}"; do
+for i in "${!CHECKS[@]}"; do
+  name="${CHECKS[$i]}"
   script="${PRE_DIR}/checks/${name}.sh"
   if [ ! -x "$script" ] && [ -f "$script" ]; then
     chmod +x "$script" 2>/dev/null || true
   fi
 
   if [ ! -f "$script" ]; then
-    STATUS[$name]="ERROR"
-    SUMMARY[$name]="check script missing"
+    STATUS[$i]="ERROR"
+    SUMMARY[$i]="check script missing"
+    DETAILS[$i]=""
     continue
   fi
 
@@ -141,9 +146,9 @@ for name in "${CHECKS[@]}"; do
   status=$(echo "$first_line" | awk '{print $1}')
   summary=$(echo "$first_line" | sed -E 's/^[A-Z]+[[:space:]]+[a-z-]+:[[:space:]]*//')
 
-  STATUS[$name]="$status"
-  SUMMARY[$name]="$summary"
-  DETAILS[$name]="$details"
+  STATUS[$i]="$status"
+  SUMMARY[$i]="$summary"
+  DETAILS[$i]="$details"
 
   case "$status" in
     FAIL) [ "$OVERALL" -lt 2 ] && OVERALL=2 ;;
@@ -155,15 +160,16 @@ done
 if [ "$JSON_OUTPUT" = true ]; then
   printf '{\n  "target": "%s",\n  "checks": {\n' "$TARGET"
   first=true
-  for name in "${CHECKS[@]}"; do
+  for i in "${!CHECKS[@]}"; do
+    name="${CHECKS[$i]}"
     [ "$first" = false ] && printf ',\n'
     first=false
     # Escape details for JSON via jq
-    details_json=$(printf '%s' "${DETAILS[$name]}" | jq -Rs . 2>/dev/null || echo '""')
+    details_json=$(printf '%s' "${DETAILS[$i]}" | jq -Rs . 2>/dev/null || echo '""')
     printf '    "%s": {"status":"%s","summary":%s,"details":%s}' \
       "$name" \
-      "${STATUS[$name]}" \
-      "$(printf '%s' "${SUMMARY[$name]}" | jq -Rs . 2>/dev/null || echo '""')" \
+      "${STATUS[$i]}" \
+      "$(printf '%s' "${SUMMARY[$i]}" | jq -Rs . 2>/dev/null || echo '""')" \
       "$details_json"
   done
   printf '\n  },\n  "overall": %d\n}\n' "$OVERALL"
@@ -181,16 +187,17 @@ PASS_COUNT=0
 WARN_COUNT=0
 FAIL_COUNT=0
 
-for name in "${CHECKS[@]}"; do
-  case "${STATUS[$name]}" in
+for i in "${!CHECKS[@]}"; do
+  name="${CHECKS[$i]}"
+  case "${STATUS[$i]}" in
     PASS) icon="✅"; PASS_COUNT=$((PASS_COUNT + 1)) ;;
     WARN) icon="⚠️ "; WARN_COUNT=$((WARN_COUNT + 1)) ;;
     FAIL) icon="🚫"; FAIL_COUNT=$((FAIL_COUNT + 1)) ;;
     *)    icon="❓" ;;
   esac
-  printf "%s  %-26s %s\n" "$icon" "$name" "${SUMMARY[$name]}"
-  if [ "$QUIET" != true ] && [ -n "${DETAILS[$name]}" ]; then
-    echo "${DETAILS[$name]}" | sed 's/^/     /'
+  printf "%s  %-26s %s\n" "$icon" "$name" "${SUMMARY[$i]}"
+  if [ "$QUIET" != true ] && [ -n "${DETAILS[$i]}" ]; then
+    echo "${DETAILS[$i]}" | sed 's/^/     /'
   fi
 done
 

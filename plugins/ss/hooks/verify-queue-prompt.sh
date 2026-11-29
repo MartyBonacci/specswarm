@@ -64,24 +64,19 @@ Recommended: run \`/ss:verify\` (or \`/ss:verify T###\` for a specific task) bef
 Each pending task lives in .specswarm/verify-queue/<TaskID>.pending."
 else
   # Compact summary: group by feature_dir basename, preserving first-seen order.
-  declare -A FEATURE_COUNTS=()
-  FEATURE_ORDER=()
-  for f in "${PENDING_FILES[@]}"; do
-    feature=$(grep -E '^feature_dir=' "$f" 2>/dev/null | head -n1 | cut -d= -f2- | xargs -n1 basename 2>/dev/null)
-    [ -z "$feature" ] && feature="(unknown)"
-    if [ -z "${FEATURE_COUNTS[$feature]:-}" ]; then
-      FEATURE_ORDER+=("$feature")
-      FEATURE_COUNTS[$feature]=1
-    else
-      FEATURE_COUNTS[$feature]=$(( FEATURE_COUNTS[$feature] + 1 ))
-    fi
-  done
-
-  GROUP_LINES=()
-  for feat in "${FEATURE_ORDER[@]}"; do
-    GROUP_LINES+=("${feat}: ${FEATURE_COUNTS[$feat]}")
-  done
-  GROUPED=$(printf '  • %s\n' "${GROUP_LINES[@]}")
+  # awk does the counting. This was a bash associative array, which bash 3.2
+  # (the bash on a stock Mac) does not have: there the hook stopped at the
+  # declaration and printed nothing, which Claude Code reports as a hook error.
+  GROUPED=$(
+    for f in "${PENDING_FILES[@]}"; do
+      feature=$(grep -E '^feature_dir=' "$f" 2>/dev/null | head -n1 | cut -d= -f2- | xargs -n1 basename 2>/dev/null)
+      [ -z "$feature" ] && feature="(unknown)"
+      printf '%s\n' "$feature"
+    done | awk '
+      !($0 in count) { order[++kinds] = $0 }
+      { count[$0]++ }
+      END { for (i = 1; i <= kinds; i++) printf "  • %s: %d\n", order[i], count[order[i]] }'
+  )
 
   MSG="🔍 SpecSwarm verification queue: ${COUNT} task(s) pending adversarial review.
 ${GROUPED}

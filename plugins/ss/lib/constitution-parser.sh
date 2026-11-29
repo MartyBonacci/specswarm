@@ -69,6 +69,22 @@ __ss_const_render() {
   chmod +x "$out" 2>/dev/null || true
 }
 
+# Value of one key in a tab-separated "key=val<TAB>key=val" record.
+# Args: key, record. Prints nothing when the key is absent.
+# The fields used to go into a bash associative array. bash 3.2 (the bash on a
+# stock Mac) has none: there every field landed in the same slot, and the hook
+# was written with the wrong name, glob and pattern, so it never fired.
+__ss_const_field() {
+  local want="$1" record="$2" pair
+  while IFS= read -r pair; do
+    if [ "${pair%%=*}" = "$want" ]; then
+      printf '%s' "${pair#*=}"
+      return 0
+    fi
+  done <<< "$(printf '%s' "$record" | tr '\t' '\n')"
+  return 0
+}
+
 # Public: parse constitution.md and generate hooks.
 # Usage: generate_constitutional_hooks <constitution_path> <hooks_out_dir>
 generate_constitutional_hooks() {
@@ -133,25 +149,26 @@ generate_constitutional_hooks() {
   while IFS=$'\t' read -r rule_type rest; do
     [ -z "$rule_type" ] && continue
 
-    # Parse key=val pairs into an associative array
-    declare -A fields
-    fields=()
-    local pair k v
-    while IFS= read -r pair; do
-      [ -z "$pair" ] && continue
-      k="${pair%%=*}"
-      v="${pair#*=}"
-      fields["$k"]="$v"
-    done <<< "$(echo "$rest" | tr '\t' '\n')"
+    # Look each field up by name in the record (see __ss_const_field)
+    local f_glob f_bad f_required f_trigger f_pair
+    f_glob=$(__ss_const_field "path-glob" "$rest")
+    f_bad=$(__ss_const_field "bad-pattern" "$rest")
+    f_required=$(__ss_const_field "required-pattern" "$rest")
+    f_trigger=$(__ss_const_field "trigger-pattern" "$rest")
+    f_pair=$(__ss_const_field "pair-pattern" "$rest")
 
-    local summary="${fields[summary]:-Unnamed principle}"
+    local summary
+    summary=$(__ss_const_field "summary" "$rest")
+    [ -z "$summary" ] && summary="Unnamed principle"
     local slug
     slug=$(__ss_const_slugify "$summary")
     [ -z "$slug" ] && slug="rule-$RANDOM"
     local out_file="$out_dir/${slug}.sh"
 
     # Severity (v6.3.0). Default warn; unknown values fall back to warn silently.
-    local severity="${fields[severity]:-warn}"
+    local severity
+    severity=$(__ss_const_field "severity" "$rest")
+    [ -z "$severity" ] && severity="warn"
     case "$severity" in
       warn|block) ;;
       *) severity="warn" ;;
@@ -171,16 +188,15 @@ generate_constitutional_hooks() {
     # new severity.
     if [ -f "$out_file" ]; then
       skipped=$((skipped + 1))
-      unset fields
       continue
     fi
 
     case "$rule_type" in
       no-pattern)
-        if [ -n "${fields[path-glob]:-}" ] && [ -n "${fields[bad-pattern]:-}" ]; then
+        if [ -n "$f_glob" ] && [ -n "$f_bad" ]; then
           __ss_const_render "$tmpl_no_pattern" "$out_file" \
-            "PATH_GLOB=${fields[path-glob]}" \
-            "BAD_PATTERN=${fields[bad-pattern]}" \
+            "PATH_GLOB=${f_glob}" \
+            "BAD_PATTERN=${f_bad}" \
             "PRINCIPLE_TEXT=${summary}" \
             "PRINCIPLE_SUMMARY=${summary}" \
             "SEVERITY=${severity}" \
@@ -199,10 +215,10 @@ generate_constitutional_hooks() {
         fi
         ;;
       required-pattern)
-        if [ -n "${fields[path-glob]:-}" ] && [ -n "${fields[required-pattern]:-}" ]; then
+        if [ -n "$f_glob" ] && [ -n "$f_required" ]; then
           __ss_const_render "$tmpl_required" "$out_file" \
-            "PATH_GLOB=${fields[path-glob]}" \
-            "REQUIRED_PATTERN=${fields[required-pattern]}" \
+            "PATH_GLOB=${f_glob}" \
+            "REQUIRED_PATTERN=${f_required}" \
             "PRINCIPLE_TEXT=${summary}" \
             "PRINCIPLE_SUMMARY=${summary}" \
             "SEVERITY=${severity}" \
@@ -221,11 +237,11 @@ generate_constitutional_hooks() {
         fi
         ;;
       required-pair)
-        if [ -n "${fields[path-glob]:-}" ] && [ -n "${fields[trigger-pattern]:-}" ] && [ -n "${fields[pair-pattern]:-}" ]; then
+        if [ -n "$f_glob" ] && [ -n "$f_trigger" ] && [ -n "$f_pair" ]; then
           __ss_const_render "$tmpl_pair" "$out_file" \
-            "PATH_GLOB=${fields[path-glob]}" \
-            "TRIGGER_PATTERN=${fields[trigger-pattern]}" \
-            "PAIR_PATTERN=${fields[pair-pattern]}" \
+            "PATH_GLOB=${f_glob}" \
+            "TRIGGER_PATTERN=${f_trigger}" \
+            "PAIR_PATTERN=${f_pair}" \
             "PRINCIPLE_TEXT=${summary}" \
             "PRINCIPLE_SUMMARY=${summary}" \
             "SEVERITY=${severity}" \
@@ -250,8 +266,6 @@ generate_constitutional_hooks() {
         fi
         ;;
     esac
-
-    unset fields
   done <<< "$blocks"
 
   # User-visible summary (silent if nothing happened)
