@@ -46,7 +46,9 @@ Four files must be bumped in sync (lockstep across all marketplace plugins):
 
 ### Testing After Changes
 
-0. Run the fixture suites: `bash plugins/ss/test-fixtures/run-all.sh` (hermetic, no model calls; CI runs the same script on every push)
+0. Run the fixture suites: `bash plugins/ss/test-fixtures/run-all.sh` (hermetic, no model calls; CI runs the same script on every push, on Linux and on macOS, and both must pass)
+
+**Scripts must run on a stock Mac: bash 3.2 and BSD tools.** The scripts start with `#!/bin/bash`, and on macOS that is bash 3.2 from 2007. So: no associative arrays (`declare -A`), no `${var^^}` / `${var,,}`, no `mapfile`; strip every count from `wc` with `| tr -d ' '` (BSD pads it); write `sed -i.bak` (suffix attached), never a bare `sed -i`; no `grep -P`; no bare `timeout` (use `ss_run_capped` from `lib/portable.sh`). Section [I] of `test-fixtures/v7.19.4-repairs.sh` fails on any machine when one of these comes back, and the macOS CI job runs everything under the real thing.
 
 1. Restart Claude Code (skill prompts are cached per session)
 2. Run `/skills` to verify all 10 `ss-*` skills appear

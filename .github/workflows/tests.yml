@@ -17,10 +17,10 @@ jobs:
   fixtures:
     name: fixtures (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    # Linux must pass. macOS reports without blocking: no suite here had ever
-    # been run on a Mac when this workflow was added (v7.19.4). Remove this
-    # line once the macOS job has been green.
-    continue-on-error: ${{ matrix.os == 'macos-latest' }}
+    # Both systems must pass. The macOS runner has the Mac's stock bash 3.2 and
+    # BSD tools, which is what every "#!/bin/bash" script here meets on a Mac.
+    # (No suite had been run on a Mac before v7.19.4. The job reported without
+    # blocking until it went green.)
     strategy:
       fail-fast: false
       matrix:
@@ -36,6 +36,11 @@ jobs:
             command -v jq >/dev/null || sudo apt-get install -y jq
           fi
           bash --version | head -1
+          # What this runner has of the tools the scripts reach for. A hosted
+          # runner carries more than a stock machine, so read this as "at most".
+          for t in timeout gtimeout flock md5sum md5 sha1sum sha256sum shasum tac readlink; do
+            printf '%-10s %s\n' "$t" "$(command -v "$t" || echo absent)"
+          done
 
       - name: Run every fixture suite
         run: bash plugins/ss/test-fixtures/run-all.sh
