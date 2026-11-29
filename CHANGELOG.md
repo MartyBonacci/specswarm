@@ -5,6 +5,31 @@ All notable changes to SpecSwarm and SpecSwarm plugins will be documented in thi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.20.0] - 2026-11-29 - Stack laws: `/ss:init` writes the checks
+
+SpecSwarm was built to hold a project's stack so that its owner would not have to keep repeating it. A review of fourteen months of use showed where that stopped working. The guides `/ss:init` writes are prose, and nothing reads prose at the moment a mistake is made: in the project reviewed, no headless builder opened the stack documents in a month (0 of 145 sessions), one rule in them was in words the owner did not recognise, and the rule the owner cared about most was in none of them. Rules that lived in scripts held. Rules that lived in prose faded.
+
+A **stack law** is a rule in the owner's own words, plus a check in the repo that fails when the rule is broken.
+
+### Added
+
+- **`/ss:init` Step 6.9, and `/ss:init --laws` to run that step alone.** It asks for the rules you keep repeating and records your words exactly. For each one it writes a check, makes the check prove itself on a planted mistake, counts the places that already break the law, and (with your go) freezes them. It never takes a law from the code: the code holds the pattern you want and the one you are leaving, and the old one usually outnumbers the new. `--laws-file <path>` supplies the words in a headless run, where there is nobody to ask.
+- **`.specswarm/laws.md`.** One section per law: your words as a quote, a one-sentence reading of them, and a `law` block (`check: forbid | require | command`, `files`, `except`, `pattern`, `when`, `command`, `proof-command`). A law stated without a block is kept and reported as "no check yet".
+- **`.specswarm/laws/run.sh`, a runner that needs no plugin.** `/ss:init` copies it into the repo so the checks run in CI, in a pre-commit hook, for a teammate, and for an agent that never loaded SpecSwarm. bash, git, grep and awk only. `check` (default), `prove`, `freeze`, `tighten`, `count`, `list`.
+- **A ledger per law that may only shrink.** A new violation fails. An old one is tolerated. A fixed one must be recorded with `tighten`, so it cannot come back. `freeze` refuses to run twice, and `tighten` never raises a number.
+- **A proof per law.** `.specswarm/laws/<id>.proof/bad/…` must be flagged and `…/good/…` must not. The proof runs before every check, so a law whose pattern or file glob stops matching fails loudly instead of passing quietly. Malformed laws (a misspelled field, braces in a glob, a broken regular expression) are refused with exit 2, never skipped.
+- **"Is the setup still current?"** `lib/laws/setup.sh check` compares the repo with a stamp `/ss:init` leaves, and the SessionStart orientation hook prints one line when something needs a look: a law without a check, the owner's words changed, a check changed, a dependency that moved a major version (`package.json`, `go.mod`), a newer runner in the plugin, a runner edited by hand, or a check that no lint, test or CI step runs. It reads and never writes. It is silent when the setup is current, and it does nothing at all in a repo without `.specswarm/laws.md`.
+- **Refresh.** `setup.sh install` replaces a runner nobody edited, keeps one that was edited (the new version is put beside it as `run.sh.new`), and never touches `laws.md`.
+- `plugins/ss/test-fixtures/v7.20-stack-laws.sh`: 179 checks on synthetic TypeScript, SQL, Python and Go repos.
+
+### Notes
+
+- Nothing changes for an existing project until someone runs `/ss:init --laws`.
+- The headless path (`--laws-file`) was exercised end to end with a fresh model. The conversational path, where `/ss:init` asks you for your rules, has had no use outside its author yet.
+- A `check: command` law is counted against the runner's own ledger. A lint rule that already keeps a ledger of its own would be counted twice, once in each. Leave such a rule in your linter for now: listing it as a law is not worth two ledgers.
+- A pattern check sees text, not meaning, and counts matching lines. On the project this was built from, a pattern found all 50 places where a form was read, but 352 of the 422 field reads behind them; the rest needed a lint rule (`check: command`).
+- Constitution rule blocks (`<!-- specswarm-rule: … -->`, edit-time hooks) still work as before. They fire only inside a Claude session that has the plugin loaded, and only on Edit and Write. Their generator matches `path-glob` with a shell `case`, so with the documented `src/**/*.ts` a file directly inside `src/` is not checked, and a brace glob matches nothing. That is not changed in this release; stack laws use git's globs and prove themselves instead.
+
 ## [7.19.4] - 2026-11-29 - Repairs: the front door, a quiet session start, the conduct fixes the pilot already had, and a stock Mac
 
 A review of how the plugin reads to someone who has just installed it, of how the published conduct dispatcher compares with the pilot it was extracted from, and the first run of the fixture suites on a Mac. Nothing here adds a workflow. Each item is a defect with a reproduction, and `plugins/ss/test-fixtures/v7.19.4-repairs.sh` holds a check for it that fails on v7.19.3.

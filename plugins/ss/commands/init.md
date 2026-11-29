@@ -1,5 +1,5 @@
 ---
-description: "Initialize or refresh SpecSwarm guides for a project / sprint"
+description: "Initialize or refresh SpecSwarm for a project: the guides, and the stack laws (your rules in your own words, each with a check that fails the build). Safe to re-run; /ss:init --laws does the laws alone."
 effort: medium
 args:
   - name: --skip-detection
@@ -16,6 +16,12 @@ args:
     required: false
   - name: --include-user-memory
     description: (v7.0.0) Include user_*.md memory files in extraction (Step 4.0). Default is skip (personal context, not project rules).
+    required: false
+  - name: --laws
+    description: (v7.20.0) Only state or refresh the stack laws (Step 6.9) - the owner's rules in their own words, each with a check that fails the build. Skips the guides.
+    required: false
+  - name: --laws-file
+    description: (v7.20.0) Path to a file that holds the owner's laws in their own words. For headless runs, where there is nobody to ask.
     required: false
 ---
 
@@ -34,6 +40,7 @@ Establish or refresh the SpecSwarm guides under `.specswarm/`:
 3. `quality-standards.md` - Quality gates and performance budgets
 4. `references.md` - External authoritative sources (spec corpus, reference codebases, memory dirs)
 5. `conventions.md` - Detected code style and patterns
+6. `laws.md` + `laws/` - **Stack laws** (v7.20.0): the owner's rules in their own words, each with a check in the repo that fails when the rule is broken, a ledger of old sites that may only shrink, and a planted mistake that proves the check works (Step 6.9)
 
 `/ss:init` is designed to run at two points in a project's life:
 
@@ -45,6 +52,8 @@ Pass `--reset` if you want to discard existing guides and regenerate from scratc
 ---
 
 ## Execution Steps
+
+**Laws only.** If `$ARGUMENTS` contains `--laws`, do **Step 6.9 (Stack laws)** and nothing else: no backup, no detection, no guides. A session start that says "Stack laws need a look" is asking for exactly this.
 
 ### Step 1: Snapshot existing guides (unconditional)
 
@@ -2181,6 +2190,117 @@ The function will:
 
 ---
 
+### Step 6.9: Stack laws (the owner's rules, each with a check)
+
+<!-- ========== STACK LAWS (SpecSwarm 7.20.0) ========== -->
+
+**Why this step exists.** The guides above are prose, and prose is not read at the moment a mistake is made. Prose also drifts from what its owner meant: a rule ends up in words the owner would never use, and the rule the owner cares about most can be missing altogether. A stack law differs in two ways. It is written in the **owner's own words**. And it has a **check in the repo that fails** when the rule is broken, run by the project's own lint, test or CI step with no plugin loaded.
+
+Everything here goes through two scripts. Use them. Do not hand-write a ledger or a stamp.
+
+```bash
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+LAWS_SETUP="${CLAUDE_PLUGIN_ROOT}/lib/laws/setup.sh"
+LAWS="bash $REPO_ROOT/.specswarm/laws/run.sh"
+```
+
+**L1. Install or refresh the runner, then look at what is there.**
+
+```bash
+bash "$LAWS_SETUP" install     # copies the runner to .specswarm/laws/run.sh, creates .specswarm/laws.md if missing, stamps
+bash "$LAWS_SETUP" check       # on a re-run: what needs a look. Silent when everything is current
+$LAWS list                     # the laws already stated
+```
+
+On a re-run, what `check` prints is your work list: deal with each line. If `install` says the runner "was edited by hand", show the owner `diff .specswarm/laws/run.sh .specswarm/laws/run.sh.new` and let them choose.
+
+**L2. Get the laws in the owner's words.**
+
+- Sources, in this order: the file named by `--laws-file`, if given. Then the owner's personal file `${XDG_CONFIG_HOME:-$HOME/.config}/specswarm/laws.md`, if it exists: offer each law in it, never apply one silently. Then ask.
+- Ask in plain conversation, not as multiple choice: *"What rules do you find yourself repeating to every developer or agent on this codebase? Write each one the way you would say it."*
+- With `--minimal`, or in a headless run without `--laws-file`, ask nothing and add nothing: work only on laws that are already in `.specswarm/laws.md`.
+- **Never take a law from the code.** The code holds both the pattern the owner wants and the one they are trying to leave, and the old one usually outnumbers the new. You may *suggest* rules you noticed, marked as yours, for the owner to accept, reword or reject.
+
+**L3. Write each law into `.specswarm/laws.md`**, one `## ` section per law, in this shape:
+
+````markdown
+## <a short name in plain words>
+
+> "<the owner's words exactly as given: do not tidy, shorten or rephrase them>"
+> — <the owner's name>, <the date they said it>
+
+**Rule.** <your reading, in one or two sentences, of what those words require in this codebase. This sentence is yours: show it to the owner and correct it until they agree.>
+
+```law
+id: <lowercase-with-hyphens>
+check: forbid
+files: <globs the law covers, space separated>
+except: <globs it does not cover>
+pattern: <extended regular expression>
+```
+````
+
+Choosing the check (`$LAWS --help` lists every field):
+
+- `forbid`: the rule shows in one line of text (an import, a call, a keyword). The cheapest kind, and the most common.
+- `require`: every covered file, or every one that matches `when:`, must contain something.
+- `command`: the rule needs the project's own tooling to see (a lint rule with type information, an AST query). Write that rule in the project's linter the way the project writes its other rules, make it print `<count><TAB><path>` for each offending file, and name the rule's own test as `proof-command`.
+- If you cannot write a check you trust today, write the section **without** a `law` block. It then shows as "no check yet" at every session start. An honest gap is better than a check that proves nothing.
+
+A pattern sees text, not meaning. Tell the owner what it cannot see. A text pattern usually finds every place where something comes in at the door (a call, an import), and misses the uses behind the door that go through a wrapper function or another name. Those need a real lint rule (`check: command`).
+
+**L4. Make each check prove itself before you trust it.** For every `forbid` or `require` law, plant two small examples. They live under `.specswarm/`, which the checks never scan.
+
+```
+.specswarm/laws/<id>.proof/bad/<a path the law covers>     a file that breaks the law
+.specswarm/laws/<id>.proof/good/<a path the law covers>    the same thing done the right way
+.specswarm/laws/<id>.proof/good/<an excepted path>         when the law has exceptions
+```
+
+```bash
+$LAWS prove <id>
+```
+
+Do not go on until it prints `ok`. A check that misses its own planted mistake is the most common failure here: a glob that does not reach the files, a pattern with a typo. The runner refuses to freeze a law that has not proved itself, and it runs the proof again before every check from then on.
+
+**L5. Run it, then freeze what is already there.**
+
+```bash
+$LAWS <id>
+```
+
+- `holds everywhere`: nothing more to do for this law.
+- `N new site(s)`: places that already break the law. Show the owner the count and the first few files, and ask: fix them now, or freeze them and convert over time? The usual answer is freeze.
+
+```bash
+$LAWS freeze <id>     # writes .specswarm/laws/<id>.ledger: the old sites, which may only shrink
+```
+
+From then on a new violation fails, an old one is tolerated, and a fixed one has to be recorded with `$LAWS tighten <id>` so that it cannot come back. Never edit a ledger by hand, and never raise a number in one.
+
+**L6. Make something run it.** A check that nothing runs is prose again. Find the project's gate (a `lint` or `test` script in `package.json`, a Makefile target, a CI workflow, a pre-commit config) and propose the smallest edit that adds `bash .specswarm/laws/run.sh` to it. Ask before you edit. If the owner declines, say plainly that nothing runs the check; every session start will keep saying so.
+
+**L7. Put the laws where every session reads them.** Propose a short section in the project's `CLAUDE.md` (or `AGENTS.md`): the path `.specswarm/laws.md`, the command `bash .specswarm/laws/run.sh`, and this line: "If something truly cannot follow a law, stop and raise it. Do not switch a law off." Ask before you edit.
+
+**L8. Offer to remember them.** If the owner stated laws that are not specific to this project, offer to add their words to `${XDG_CONFIG_HOME:-$HOME/.config}/specswarm/laws.md`, so the next project starts from them and they never type them again.
+
+**L9. Stamp, and report.**
+
+```bash
+bash "$LAWS_SETUP" stamp
+bash "$LAWS_SETUP" check      # prints nothing, or only what the owner chose to leave open
+$LAWS                         # must exit 0
+$LAWS count
+```
+
+Report in this order: each law with its count of old sites; anything `check` still prints; what runs the check, or that nothing does. Commit `.specswarm/laws.md` and `.specswarm/laws/` together.
+
+**If you are a headless builder** (nobody to ask): do L1, then L3 to L6, then L9, for the laws you were given word for word in `--laws-file` or in your brief. Do not invent, reword or drop a law. Do not edit `CLAUDE.md` or a gate unless your brief says to. Put every question under the decisions line of your report instead of guessing.
+
+<!-- ========== END STACK LAWS ========== -->
+
+---
+
 ### Step 7: Summary and Next Steps
 
 The summary distinguishes **fresh init** (no `.specswarm/` existed at start) from **reconciliation** (existing guides found). Reconciliation runs show per-file delta counts and the backup path.
@@ -2205,6 +2325,14 @@ echo "      └─ +$ACCEPTED_COUNT principle(s) imported from memory"
 fi
 echo "   ✓ .specswarm/tech-stack.md        (approved technologies)"
 echo "   ✓ .specswarm/quality-standards.md (quality gates)"
+
+# v7.20.0: stack laws
+if [ -x "$REPO_ROOT/.specswarm/laws/run.sh" ] || [ -f "$REPO_ROOT/.specswarm/laws/run.sh" ]; then
+  echo ""
+  echo "⚖️  Stack laws (.specswarm/laws.md):"
+  bash "$REPO_ROOT/.specswarm/laws/run.sh" count 2>/dev/null \
+    | awk -F'\t' '{ printf "   ✓ %s: %s old site(s) in %s file(s)\n", $1, $2, $3 }'
+fi
 
 # v7.0.0: extraction summary
 if [ "${EXTRACTION_AVAILABLE:-false}" = true ]; then
@@ -2281,6 +2409,7 @@ fi
 echo ""
 echo "💡 Tips:"
 echo "   • Re-run /ss:init mid-development to refresh guides against project state"
+echo "   • /ss:init --laws adds a law, or deals with a session start that says the laws need a look"
 echo "   • Add content inside <!-- ss:user-additions --> blocks to survive re-init"
 echo "   • Tech stack enforcement prevents drift across features"
 echo "   • Quality gates ensure consistent code quality"

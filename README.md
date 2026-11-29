@@ -1,4 +1,4 @@
-# SpecSwarm v7.19.4
+# SpecSwarm v7.20.0
 
 Spec-driven development for Claude Code. Build → Fix → Modify → Ship, with quality gates, multi-agent orchestration, version-controlled specs, **autonomous chunk execution** (v7.1.0–v7.10.0), and the **AUTO-MAGIC loop** (v7.13.0–v7.17.0): a taste model that learns your rulings, assume-first clarification, adversarial verification with teeth, and `/ss:go` — a full feature ladder with a median of ≤4 human touchpoints. v7.18.0 adds the **mentor→builder conduct loop** (`/ss:conduct` + `/ss:mentor-init`), extracted from ~500 audited production dispatches.
 
@@ -22,7 +22,7 @@ Restart Claude Code to activate the plugin. *(Upgrading from v5.x? See [Migratin
 
 | Command      | What it does                                                       |
 | ------------ | ------------------------------------------------------------------ |
-| `/ss:init`   | Set up or refresh project knowledge: tech stack, constitution, quality gates |
+| `/ss:init`   | Set up or refresh the project: tech stack, constitution, quality gates, and **stack laws** (your rules in your words, each with a check that fails the build) |
 | `/ss:build`  | Build a feature: spec → plan → tasks → implement → quality score   |
 | `/ss:fix`    | Test-driven bug fix with auto-retry and silent-failure audit       |
 | `/ss:modify` | Behavior change with impact analysis and backward-compat plan      |
@@ -50,6 +50,8 @@ The core commands above remain the canonical loop (`/ss:go`, added in v7.17.0, r
 
 Together these implement the **autonomous chunk loop**: pre-batch decisions at 9pm, schedule `/ss:overnight` via cron between 10pm-6am, wake to a phone notification (success or "needs review"). The dual mentor↔builder session pattern is now optional, not required. See [CHANGELOG.md](./CHANGELOG.md) for the full architectural story.
 
+**v7.20.0 — stack laws: `/ss:init` writes the checks.** The guides are prose, and nothing reads prose at the moment a mistake is made. A stack law is a rule in the owner's own words plus a check in the repo that fails when the rule is broken: `.specswarm/laws.md` holds the words and the check, a ledger records the old sites (it may only shrink), and a planted mistake proves the check works before it is trusted and again on every run. `bash .specswarm/laws/run.sh` needs no plugin, so it runs in CI, in a pre-commit hook, and for any agent. A session start says in one line when the setup needs a look (a law without a check, reworded words, a dependency that moved a major version, a check that nothing runs). `/ss:init --laws` states or refreshes the laws alone.
+
 **v7.19.4 — repairs.** No new workflow; each item is a defect with a failing check on v7.19.3. The nine command descriptions left reading "[migrating to /ss:…]" are fixed, and the front door is stated plainly: `/ss:init`, then `/ss:build`, `/ss:fix`, `/ss:modify`, `/ss:ship`, with `/ss:go` as the automatic option. Opening a session no longer writes to `.specswarm/audit.jsonl` (it left every session and every headless builder with an uncommitted change). `/ss:conduct` gets the fixes its pilot had since August: builders no longer inherit an API key from your shell (set `BUILDER_AUTH=api-key` if a key is how you authenticate), a fixed eight-line report header, a role line so a builder never mistakes its own lock for a rival run, the run's own cost on resumed sessions, optional tree guards, a dispatcher that parses under the Mac's stock bash 3.2 (it never had), and a clear stop instead of a false "tree busy" when `flock` is missing (`brew install flock`). Constitution rules and the watchdog now work without GNU `timeout`. The scripts no longer need bash 4: on a stock Mac the Stop hook, `/ss:preflight`'s runner and the rule-hook generator failed or wrote hooks that never fired. Rule hooks also fire when the project is reached through a symlink. The fixture suites finally run in CI, on Linux and on macOS, and both must pass. See [CHANGELOG.md](./CHANGELOG.md).
 
 **v7.19.0 — ss-status: the statusline is the status surface.** A new separate plugin in this marketplace (`/plugin install ss-status@specswarm-marketplace`): a rich statusline plus a real-time background-builder segment for conduct projects — `🔨 building: <name> <elapsed>` / `💀 last build DIED` / `✓ builders idle — safe to close`. One-time `/ss-status:install` wraps whatever statusline you already have (yours keeps rendering, cached; the segment refreshes every 5s even while idle). Born from a day-one v7.18.0 lesson: "any background processes?" really meant "safe to shut down?" — a meant-question of that shape wants a glance surface, not a daemon's notifications, and a daemon dies on every reboot. The watchdog returns to its true niche: between-session monitoring.
@@ -71,7 +73,7 @@ Together these implement the **autonomous chunk loop**: pre-batch decisions at 9
 ## How to use it
 
 1. Write a clear spec of the feature, sprint, or project that you want.
-2. Run `/ss:init` in your project.
+2. Run `/ss:init` in your project. When it asks for your stack laws, write the rules you keep repeating, the way you would say them. Each becomes a check that fails the build. (`/ss:init --laws` does this part alone, any time.)
 3. Run `/ss:build "<your feature description referencing your spec document>"`. (Want it hands-off? `/ss:go "<the same description>"` runs the full ladder itself; you touch it at the assumptions review, the batched decision sheet, sighted sign-offs on visual slices, and the ship blessing.)
 4. Use `/ss:fix "<bug>"` for anything broken, or `/ss:modify "<change>"` for things that work but aren't right. Repeat as needed.
 5. Run `/ss:ship` when everything's good.

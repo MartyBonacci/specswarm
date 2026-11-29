@@ -8,9 +8,33 @@ set -e
 REPO_ROOT=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
 STATE_FILE="${REPO_ROOT}/.specswarm/build-loop.state"
 
-# Silent approve when not a SpecSwarm repo or no active build state
+# Stack laws (v7.20.0). One line when the stack-law setup needs a look, nothing
+# when it is current, and no work at all in a repo that has no laws. This only
+# reads: a session-start hook never writes into the repo.
+LAWS_LINE=""
+if [ -f "${REPO_ROOT}/.specswarm/laws.md" ]; then
+  LAWS_SETUP="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lib/laws/setup.sh"
+  if [ -f "$LAWS_SETUP" ]; then
+    LAWS_LINE=$(bash "$LAWS_SETUP" check --root "$REPO_ROOT" --line 2>/dev/null || true)
+  fi
+fi
+
+# emit <message>: the message goes to the person; the stack-law line also goes
+# to the model, so that whoever starts work in this session knows about it.
+emit() {
+  if [ -z "$1" ]; then
+    echo '{"decision": "approve"}'
+  elif [ -n "$LAWS_LINE" ]; then
+    jq -n -c --arg msg "$1" --arg ctx "$LAWS_LINE" \
+      '{decision: "approve", systemMessage: $msg, hookSpecificOutput: {hookEventName: "SessionStart", additionalContext: $ctx}}'
+  else
+    jq -n -c --arg msg "$1" '{decision: "approve", systemMessage: $msg}'
+  fi
+}
+
+# No active build state: only the stack-law line, if there is one
 if [ ! -f "$STATE_FILE" ]; then
-  echo '{"decision": "approve"}'
+  emit "$LAWS_LINE"
   exit 0
 fi
 
@@ -22,7 +46,7 @@ ACTIVE=$(jq -r '.active // false' "$STATE_FILE" 2>/dev/null || echo "false")
 BRANCH=$(jq -r '.branch_name // ""' "$STATE_FILE" 2>/dev/null || echo "")
 
 if [ -z "$FEATURE_DESC" ] && [ -z "$PHASE" ]; then
-  echo '{"decision": "approve"}'
+  emit "$LAWS_LINE"
   exit 0
 fi
 
@@ -54,7 +78,11 @@ fi
 [ -n "$LAST_TASK" ] && MSG="$MSG • last: \"$LAST_TASK\""
 [ -n "$NEXT_TASK" ] && MSG="$MSG • next: \"$NEXT_TASK\""
 
+if [ -n "$LAWS_LINE" ]; then
+  MSG="$MSG"$'\n'"$LAWS_LINE"
+fi
+
 # Emit JSON safely with jq
-jq -n -c --arg msg "$MSG" '{decision: "approve", systemMessage: $msg}'
+emit "$MSG"
 
 exit 0
