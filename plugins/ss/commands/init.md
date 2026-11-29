@@ -2194,7 +2194,7 @@ The function will:
 
 <!-- ========== STACK LAWS (SpecSwarm 7.20.0) ========== -->
 
-**Why this step exists.** The guides above are prose, and prose is not read at the moment a mistake is made. On the project this step was learned on, no builder session opened the stack documents in a month, one rule in them was in words the owner did not recognise, and the rule the owner cared about most was in none of them. A stack law differs in two ways. It is written in the **owner's own words**. And it has a **check in the repo that fails** when the rule is broken, run by the project's own lint, test or CI step with no plugin loaded.
+**Why this step exists.** The guides above are prose, and prose is not read at the moment a mistake is made. Prose also drifts from what its owner meant: a rule ends up in words the owner would never use, and the rule the owner cares about most can be missing altogether. A stack law differs in two ways. It is written in the **owner's own words**. And it has a **check in the repo that fails** when the rule is broken, run by the project's own lint, test or CI step with no plugin loaded.
 
 Everything here goes through two scripts. Use them. Do not hand-write a ledger or a stamp.
 
@@ -2247,7 +2247,7 @@ Choosing the check (`$LAWS --help` lists every field):
 - `command`: the rule needs the project's own tooling to see (a lint rule with type information, an AST query). Write that rule in the project's linter the way the project writes its other rules, make it print `<count><TAB><path>` for each offending file, and name the rule's own test as `proof-command`.
 - If you cannot write a check you trust today, write the section **without** a `law` block. It then shows as "no check yet" at every session start. An honest gap is better than a check that proves nothing.
 
-A pattern sees text, not meaning. Tell the owner what it cannot see. On the project this was learned on, a text pattern found all 50 places a form was read at the door, but only 352 of the 422 field reads behind it (a wrapper function hides a read); the rest needed a real lint rule.
+A pattern sees text, not meaning. Tell the owner what it cannot see. A text pattern usually finds every place where something comes in at the door (a call, an import), and misses the uses behind the door that go through a wrapper function or another name. Those need a real lint rule (`check: command`).
 
 **L4. Make each check prove itself before you trust it.** For every `forbid` or `require` law, plant two small examples. They live under `.specswarm/`, which the checks never scan.
 

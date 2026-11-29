@@ -5,7 +5,7 @@ All notable changes to SpecSwarm and SpecSwarm plugins will be documented in thi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [7.20.0] - 2026-11-28 - Stack laws: `/ss:init` writes the checks
+## [7.20.0] - 2026-11-29 - Stack laws: `/ss:init` writes the checks
 
 SpecSwarm was built to hold a project's stack so that its owner would not have to keep repeating it. A review of fourteen months of use showed where that stopped working. The guides `/ss:init` writes are prose, and nothing reads prose at the moment a mistake is made: in the project reviewed, no headless builder opened the stack documents in a month (0 of 145 sessions), one rule in them was in words the owner did not recognise, and the rule the owner cared about most was in none of them. Rules that lived in scripts held. Rules that lived in prose faded.
 
@@ -25,6 +25,8 @@ A **stack law** is a rule in the owner's own words, plus a check in the repo tha
 ### Notes
 
 - Nothing changes for an existing project until someone runs `/ss:init --laws`.
+- The headless path (`--laws-file`) was exercised end to end with a fresh model. The conversational path, where `/ss:init` asks you for your rules, has had no use outside its author yet.
+- A `check: command` law is counted against the runner's own ledger. A lint rule that already keeps a ledger of its own would be counted twice, once in each. Leave such a rule in your linter for now: listing it as a law is not worth two ledgers.
 - A pattern check sees text, not meaning, and counts matching lines. On the project this was built from, a pattern found all 50 places where a form was read, but 352 of the 422 field reads behind them; the rest needed a lint rule (`check: command`).
 - Constitution rule blocks (`<!-- specswarm-rule: … -->`, edit-time hooks) still work as before. They fire only inside a Claude session that has the plugin loaded, and only on Edit and Write. Their generator matches `path-glob` with a shell `case`, so with the documented `src/**/*.ts` a file directly inside `src/` is not checked, and a brace glob matches nothing. That is not changed in this release; stack laws use git's globs and prove themselves instead.
 
