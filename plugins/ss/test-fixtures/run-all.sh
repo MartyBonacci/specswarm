@@ -13,6 +13,14 @@ set -u
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 export SS_NOTIFY=off
 
+# Run every suite as a clean machine would: an empty HOME and no git config of
+# the person running it. A suite that only passes with your own settings
+# (your git identity, your dotfiles) fails here the way it fails in CI.
+CLEAN_HOME="$(mktemp -d)"
+trap 'rm -rf "$CLEAN_HOME"' EXIT
+export HOME="$CLEAN_HOME"
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
+
 FAILED=""
 COUNT=0
 for suite in "$DIR"/v*.sh; do
@@ -24,7 +32,13 @@ for suite in "$DIR"/v*.sh; do
     echo "PASS  ${name}  ${summary}"
   else
     echo "FAIL  ${name}"
-    printf '%s\n' "$out" | grep -E '❌|✗|FAIL|Results:|refusing' | head -40 | sed 's/^/      /'
+    if [ -n "${CI:-}" ] || [ -n "${SS_TEST_VERBOSE:-}" ]; then
+      # in CI nobody can re-run by hand, so show everything the suite said
+      echo "::group::full output of ${name}"
+      printf '%s\n' "$out"
+      echo "::endgroup::"
+    fi
+    printf '%s\n' "$out" | grep -E '❌|✗|FAIL|Results:|refusing' | head -60 | sed 's/^/      /'
     FAILED="${FAILED} ${name}"
   fi
 done

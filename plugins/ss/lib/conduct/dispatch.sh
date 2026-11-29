@@ -308,16 +308,13 @@ fi
 # Exclude this script's own ancestor chain (the invoking shell quotes claude/
 # dispatch paths in its cmdline and would false-positive). Escaped zombies are
 # never our ancestors. Linux-only (/proc walk); skipped elsewhere.
-SURVIVORS=""
-if [ -d /proc ]; then
-  ANCESTORS=" $$ "
-  _p=$$
-  while [ "$_p" -gt 1 ]; do
-    _p=$(awk '{print $4}' "/proc/$_p/stat" 2>/dev/null) || break
-    [ -n "$_p" ] || break
-    ANCESTORS="${ANCESTORS}${_p} "
-  done
-  SURVIVORS=$(for p in /proc/[0-9]*; do
+# The scan lives in a function (v7.19.4). Written inline as `SURVIVORS=$(for …
+# case … esac … done)`, the whole script failed to PARSE under bash 3.2, which
+# is the bash every Mac ships: a `case` pattern's `)` inside `$( … )` ends the
+# substitution there. So /ss:conduct never started on a stock Mac.
+__survivors() {
+  local p pid cwd_path
+  for p in /proc/[0-9]*; do
     pid="${p#/proc/}"
     case "$ANCESTORS" in *" $pid "*) continue ;; esac
     cwd_path=$(readlink -f "$p/cwd" 2>/dev/null) || cwd_path=""
@@ -329,7 +326,19 @@ if [ -d /proc ]; then
         grep -qaE 'claude.*(--print|[^-]-p)|vitest|tsx|node' "$p/cmdline" 2>/dev/null && echo "$pid"
         ;;
     esac
-  done)
+  done
+  return 0
+}
+SURVIVORS=""
+if [ -d /proc ]; then
+  ANCESTORS=" $$ "
+  _p=$$
+  while [ "$_p" -gt 1 ]; do
+    _p=$(awk '{print $4}' "/proc/$_p/stat" 2>/dev/null) || break
+    [ -n "$_p" ] || break
+    ANCESTORS="${ANCESTORS}${_p} "
+  done
+  SURVIVORS=$(__survivors)
   if [ -n "$SURVIVORS" ]; then
     echo "WARNING: processes still alive with CWD in builder tree: $SURVIVORS" | tee -a "$RUN_DIR/stderr.log"
     # shellcheck disable=SC2086

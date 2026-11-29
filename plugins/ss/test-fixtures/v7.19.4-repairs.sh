@@ -130,13 +130,14 @@ run_dispatch() { # sets OUT, CODE, RUN, STUB_LOG
   export STUB_LOG="$SCRATCH/stub/$N"
   OUT=$(cd "$MENTOR" && printf 'BRIEF: do the thing\n' | bash "$DISPATCH" "$@" 2>&1)
   CODE=$?
+  { printf '─── dispatch %s → exit %s\n' "$*" "$CODE"; printf '%s\n' "$OUT"; } >> "$SCRATCH/dispatch.log"
   RUN=$(printf '%s\n' "$OUT" | sed -n 's/^run_dir: //p' | tail -1)
 }
 
 for f in "$DISPATCH" "$PLUGIN_DIR/lib/portable.sh" "$PLUGIN_DIR/lib/notify.sh" \
          "$PLUGIN_DIR/hooks/constitution-dispatcher.sh" "$PLUGIN_DIR/hooks/references-verify.sh" \
          "$PLUGIN_DIR/lib/watchdog/run.sh" "$ROOT_DIR/plugins/ss-status/statusline/segment.sh"; do
-  if bash -n "$f" 2>/dev/null; then ok "parses: ${f#"$ROOT_DIR"/}"; else bad "syntax error in ${f#"$ROOT_DIR"/}"; fi
+  if SYNTAX=$(bash -n "$f" 2>&1); then ok "parses: ${f#"$ROOT_DIR"/}"; else bad "syntax error in ${f#"$ROOT_DIR"/}: $(printf '%s' "$SYNTAX" | head -2 | tr '\n' ' ')"; fi
 done
 
 # ═════════════════════════════════════════════════════════════════════════════
@@ -514,7 +515,14 @@ OUT=$(cd "$SCRATCH" && printf '{}' | CLAUDE_PLUGIN_ROOT="$SPACED" sh -c "$HOOK_C
 eq "$?" "0" "the session-start hook runs when the plugin sits in a path with a space"
 has "$OUT" '"decision"' "…and answers"
 
+if [ "$FAIL" -gt 0 ] && [ -f "$SCRATCH/dispatch.log" ] && { [ -n "${CI:-}" ] || [ -n "${SS_TEST_VERBOSE:-}" ]; }; then
+  echo ""
+  echo "──── what each dispatch printed (shown because checks failed) ────"
+  cat "$SCRATCH/dispatch.log"
+fi
+
 echo ""
+echo "bash $(bash --version | head -1 | sed 's/.*version \([^ ]*\).*/\1/') on $(uname -s)"
 echo "Results: ${PASS} passed, ${FAIL} failed, ${SKIP} skipped"
 if [ "$FAIL" -eq 0 ]; then
   exit 0

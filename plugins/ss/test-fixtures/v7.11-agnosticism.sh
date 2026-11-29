@@ -16,6 +16,12 @@ CHECKS="${PLUGIN_DIR}/lib/preflight/checks"
 PASS=0
 FAIL=0
 TMPROOT="$(mktemp -d)"
+
+# The scratch repos below are committed to, and a commit needs an author. This
+# suite used to borrow the identity of whoever ran it, so it passed on a
+# developer's machine and failed on a clean one (the first CI run, v7.19.4).
+export GIT_AUTHOR_NAME="specswarm-test" GIT_AUTHOR_EMAIL="specswarm-test@example.invalid"
+export GIT_COMMITTER_NAME="specswarm-test" GIT_COMMITTER_EMAIL="specswarm-test@example.invalid"
 trap 'rm -rf "$TMPROOT"' EXIT
 
 ok()   { PASS=$((PASS+1)); echo "  ✅ $1"; }
