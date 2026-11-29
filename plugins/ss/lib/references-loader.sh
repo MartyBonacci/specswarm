@@ -220,14 +220,22 @@ ss_memory_classify_kind() {
 # Useful for /ss:init UX ("Found N feedback files, M project files, K reference files…").
 ss_memory_count_by_kind() {
   local file
-  declare -A counts=( [feedback]=0 [project]=0 [reference]=0 [user]=0 [intervention]=0 [other]=0 )
+  # One plain counter per kind. This was a bash associative array, which
+  # bash 3.2 (the bash on a stock Mac) does not have.
+  local n_feedback=0 n_project=0 n_reference=0 n_user=0 n_intervention=0 n_other=0
   while IFS= read -r file; do
     [ -z "$file" ] && continue
     kind=$(ss_memory_classify_kind "$file")
-    counts[$kind]=$((${counts[$kind]:-0} + 1))
+    case "$kind" in
+      feedback)     n_feedback=$((n_feedback + 1)) ;;
+      project)      n_project=$((n_project + 1)) ;;
+      reference)    n_reference=$((n_reference + 1)) ;;
+      user)         n_user=$((n_user + 1)) ;;
+      intervention) n_intervention=$((n_intervention + 1)) ;;
+      *)            n_other=$((n_other + 1)) ;;
+    esac
   done < <(ss_memory_scan_files)
 
-  for kind in feedback project reference user intervention other; do
-    printf "%s\t%d\n" "$kind" "${counts[$kind]:-0}"
-  done
+  printf "%s\t%d\n" feedback "$n_feedback" project "$n_project" reference "$n_reference" \
+    user "$n_user" intervention "$n_intervention" other "$n_other"
 }

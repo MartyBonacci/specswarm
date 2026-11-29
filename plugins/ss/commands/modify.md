@@ -1,5 +1,5 @@
 ---
-description: "[migrating to /ss:modify] Feature modification with impact analysis"
+description: "Change how an existing feature behaves, with impact analysis before any edit."
 effort: high
 args:
   - name: modification_description

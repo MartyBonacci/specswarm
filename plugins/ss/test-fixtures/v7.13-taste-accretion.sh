@@ -32,7 +32,10 @@ FAIL=0
 ok()  { PASS=$((PASS+1)); echo "  ✅ $1"; }
 bad() { FAIL=$((FAIL+1)); echo "  ❌ $1"; }
 
-SCRATCH=$(mktemp -d)
+# The physical path: the library answers with paths under git's repo root,
+# which is always physical, and A2 compares them as text. On a Mac the temp
+# folder is reached through a symlink (/var -> /private/var).
+SCRATCH=$(cd "$(mktemp -d)" && pwd -P)
 trap 'rm -rf "$SCRATCH"' EXIT
 
 # Synthetic, stack-agnostic repo (deliberately shares nothing with SpecSwarm)

@@ -1,5 +1,5 @@
 ---
-description: "[migrating to /ss:upgrade] Upgrade dependencies with breaking change analysis"
+description: "Upgrade dependencies with breaking change analysis"
 effort: high
 args:
   - name: upgrade_target

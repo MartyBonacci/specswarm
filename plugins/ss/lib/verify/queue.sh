@@ -147,5 +147,5 @@ ss_verify_queue_count() {
   local dir
   dir=$(ss_verify_queue_dir)
   [ -d "$dir" ] || { echo 0; return 0; }
-  find "$dir" -maxdepth 1 -type f -name "*.${kind}" 2>/dev/null | wc -l
+  find "$dir" -maxdepth 1 -type f -name "*.${kind}" 2>/dev/null | wc -l | tr -d ' '
 }

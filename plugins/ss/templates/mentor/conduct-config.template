@@ -20,3 +20,25 @@ TIMEOUT=3600
 # for orphaned listeners (timeout-killed builders leave servers squatting
 # test ports). Also watched by /ss:watchdog. Optional.
 WATCH_PORTS=
+
+# How the builder authenticates (v7.19.4).
+#   login    the builder uses this machine's Claude Code login. An
+#            ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN found in the launching
+#            shell is NOT passed on, and the dispatcher says so. (A headless
+#            run uses a key from the environment without asking.)
+#   api-key  pass the shell's key through. Choose this if a key is how you
+#            authenticate.
+BUILDER_AUTH=login
+
+# Fixed eight-line report header appended to every prompt (on | off).
+REPORT_HEADER=on
+
+# Who answers the builder's questions. Names the "DECISIONS FOR <OWNER>:" line
+# of the report header. Optional; the default is "THE OWNER".
+OWNER=
+
+# Parallel lanes (optional). REQUIRE_DIR=1 refuses any dispatch that does not
+# name its tree with --dir. NEVER_BUILD_IN is a colon-separated list of trees
+# no builder may work in, for example the tree a running dev server serves.
+REQUIRE_DIR=
+NEVER_BUILD_IN=

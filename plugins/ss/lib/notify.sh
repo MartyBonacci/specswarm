@@ -16,6 +16,8 @@
 #     Maps to sound: urgent→bell, success→complete, info→chime
 #     Debounced 10 seconds per (urgency, title) tuple.
 #     Returns 0 if any tier fired; 1 if all tiers were unavailable.
+#     SS_NOTIFY=off in the environment silences every tier (v7.19.4): for CI,
+#     test suites, and anyone who wants the run without the sound or banner.
 #
 # Design notes:
 #   - Pure bash; no python/node dependency
@@ -115,6 +117,9 @@ ss_notify() {
 
   local title="${1:-SpecSwarm}"
   local message="${2:-}"
+
+  # Off switch: nothing fires, nothing is written, and the caller sees success.
+  [ "${SS_NOTIFY:-on}" = "off" ] && return 0
 
   __ss_notify_should_fire "$urgency" "$title" || return 0
 

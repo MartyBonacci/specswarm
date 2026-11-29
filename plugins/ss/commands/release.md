@@ -1,5 +1,5 @@
 ---
-description: "[migrating to /ss:release] Comprehensive release preparation workflow"
+description: "Comprehensive release preparation workflow"
 effort: high
 args:
   - name: --patch

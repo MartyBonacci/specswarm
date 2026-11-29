@@ -1,5 +1,5 @@
 ---
-description: "[migrating to /ss:build] Build complete feature from spec to implementation"
+description: "Build a new feature from a plain-language description: spec, plan, tasks, implementation, quality score. The usual way to start new work."
 effort: high
 args:
   - name: feature_description

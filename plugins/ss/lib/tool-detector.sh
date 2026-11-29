@@ -67,7 +67,9 @@ check_mcp_tool() {
   fi
 
   # Check for environment variable marker
-  local env_var="MCP_${tool_name^^}_ENABLED"
+  # Upper case through tr: bash 3.2 (the bash on a stock Mac) has no ${var^^}.
+  local env_var
+  env_var="MCP_$(printf '%s' "$tool_name" | tr '[:lower:]' '[:upper:]')_ENABLED"
   env_var="${env_var//-/_}"
   if [ -n "${!env_var}" ]; then
     return 0
@@ -229,8 +231,8 @@ with_fallback() {
 
   detect_available_tools
 
-  local tool_var="$(echo "${primary_tool^^}_AVAILABLE" | tr '-' '_')"
-  local fallback_var="$(echo "${fallback_tool^^}_AVAILABLE" | tr '-' '_')"
+  local tool_var="$(echo "${primary_tool}_AVAILABLE" | tr '[:lower:]' '[:upper:]' | tr '-' '_')"
+  local fallback_var="$(echo "${fallback_tool}_AVAILABLE" | tr '[:lower:]' '[:upper:]' | tr '-' '_')"
 
   if [ "${!tool_var}" = true ]; then
     echo "Using $primary_tool..."

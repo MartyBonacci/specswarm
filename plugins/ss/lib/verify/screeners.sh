@@ -65,7 +65,7 @@ ss_screen_sighted() {
 
   [ -z "$hits" ] && return 1
   local count first
-  count=$(echo "$hits" | wc -l)
+  count=$(echo "$hits" | wc -l | tr -d ' ')
   first=$(echo "$hits" | head -n1)
   echo "${count} visual-surface file(s), e.g. ${first}"
   return 0

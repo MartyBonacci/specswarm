@@ -75,8 +75,10 @@ Retention default 30 days [DECIDED-BY-DATA: storage-cost-per-user]
 EOF
 OUT=$(ss_dbd_scan "$SPEC")
 [ "$(echo "$OUT" | wc -l)" -eq 2 ] && ok "B1: both markers found" || bad "B1: $OUT"
-echo "$OUT" | grep -qP "spec.md\t2\tsearch-ctr-by-sort\t2 weeks post-launch" && ok "B2: metric + review-when parsed" || bad "B2: $OUT"
-echo "$OUT" | grep -qP "storage-cost-per-user\tunspecified" && ok "B3: missing review-when → unspecified" || bad "B3: $OUT"
+# A real tab in a fixed string: the Mac's BSD grep has no Perl mode for "\t".
+TAB=$'\t'
+echo "$OUT" | grep -qF "spec.md${TAB}2${TAB}search-ctr-by-sort${TAB}2 weeks post-launch" && ok "B2: metric + review-when parsed" || bad "B2: $OUT"
+echo "$OUT" | grep -qF "storage-cost-per-user${TAB}unspecified" && ok "B3: missing review-when → unspecified" || bad "B3: $OUT"
 
 PLAIN="${SCRATCH}/plain.md"
 echo "# Nothing here" > "$PLAIN"

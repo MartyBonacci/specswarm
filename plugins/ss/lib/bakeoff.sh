@@ -92,8 +92,8 @@ ss_bakeoff_sheet() {
             echo ""
             echo '```'
             head -n 120 "$f"
-            if [ "$(wc -l < "$f")" -gt 120 ]; then
-              echo "… (truncated at 120 of $(wc -l < "$f") lines — open ${rel} for the rest)"
+            if [ "$(wc -l < "$f" | tr -d ' ')" -gt 120 ]; then
+              echo "… (truncated at 120 of $(wc -l < "$f" | tr -d ' ') lines — open ${rel} for the rest)"
             fi
             echo '```'
             echo ""

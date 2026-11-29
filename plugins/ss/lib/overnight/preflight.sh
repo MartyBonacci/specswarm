@@ -49,7 +49,7 @@ ss_overnight_preflight() {
     echo "  🚫 FAIL spec.md              — missing or empty (run /ss:specify)"
     errors=$((errors + 1))
   else
-    echo "  ✅ spec.md                  $(wc -l < "${feature_dir}/spec.md") lines"
+    echo "  ✅ spec.md                  $(wc -l < "${feature_dir}/spec.md" | tr -d ' ') lines"
   fi
 
   # 3. plan.md
@@ -57,7 +57,7 @@ ss_overnight_preflight() {
     echo "  🚫 FAIL plan.md              — missing or empty (run /ss:plan)"
     errors=$((errors + 1))
   else
-    echo "  ✅ plan.md                  $(wc -l < "${feature_dir}/plan.md") lines"
+    echo "  ✅ plan.md                  $(wc -l < "${feature_dir}/plan.md" | tr -d ' ') lines"
   fi
 
   # 4. tasks.md with at least one unchecked task

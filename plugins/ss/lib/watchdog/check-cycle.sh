@@ -121,7 +121,7 @@ ss_watchdog_check_cycle() {
             markers=$(ss_dbd_scan "${repo_root}/${f}" 2>/dev/null || true)
             if [ -n "$markers" ]; then
               local mcount
-              mcount=$(echo "$markers" | wc -l)
+              mcount=$(echo "$markers" | wc -l | tr -d ' ')
               ss_watchdog_log "DECIDED-BY-DATA: ${mcount} open deferral(s) in ${f}"
               while IFS=$'\t' read -r mfile mline metric review; do
                 ss_watchdog_log "  • ${metric} (review-when: ${review}) at ${mfile##*/}:${mline}"
@@ -142,8 +142,8 @@ ss_watchdog_check_cycle() {
   local pending=0
   local flagged=0
   if [ -d "$queue_dir" ]; then
-    pending=$(find "$queue_dir" -maxdepth 1 -type f -name '*.pending' 2>/dev/null | wc -l)
-    flagged=$(find "$queue_dir" -maxdepth 1 -type f -name '*.flagged' 2>/dev/null | wc -l)
+    pending=$(find "$queue_dir" -maxdepth 1 -type f -name '*.pending' 2>/dev/null | wc -l | tr -d ' ')
+    flagged=$(find "$queue_dir" -maxdepth 1 -type f -name '*.flagged' 2>/dev/null | wc -l | tr -d ' ')
   fi
 
   local last_pending
@@ -184,7 +184,7 @@ ss_watchdog_check_cycle() {
       for run in "${conduct_dir}/runs"/*/; do
         [ -f "${run}exit-code" ] && basename "$run"
       done > "$notified_file" 2>/dev/null || true
-      ss_watchdog_log "conduct monitoring initialized ($(wc -l < "$notified_file" 2>/dev/null || echo 0) prior runs)"
+      ss_watchdog_log "conduct monitoring initialized ($( { wc -l < "$notified_file" 2>/dev/null || echo 0; } | tr -d ' ') prior runs)"
     fi
 
     for run in "${conduct_dir}/runs"/*/; do

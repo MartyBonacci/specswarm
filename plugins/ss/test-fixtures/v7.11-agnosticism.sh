@@ -16,6 +16,12 @@ CHECKS="${PLUGIN_DIR}/lib/preflight/checks"
 PASS=0
 FAIL=0
 TMPROOT="$(mktemp -d)"
+
+# The scratch repos below are committed to, and a commit needs an author. This
+# suite used to borrow the identity of whoever ran it, so it passed on a
+# developer's machine and failed on a clean one (the first CI run, v7.19.4).
+export GIT_AUTHOR_NAME="specswarm-test" GIT_AUTHOR_EMAIL="specswarm-test@example.invalid"
+export GIT_COMMITTER_NAME="specswarm-test" GIT_COMMITTER_EMAIL="specswarm-test@example.invalid"
 trap 'rm -rf "$TMPROOT"' EXIT
 
 ok()   { PASS=$((PASS+1)); echo "  ✅ $1"; }
@@ -49,8 +55,10 @@ cat > "$A_TASKS" <<'EOF'
 - [ ] T003 Add Cargo feature flag `parallel` to crate root
 EOF
 ( cd "$A_REPO" && git add -A && git commit -qm init )
-# Flip T001 and T002 (Go + Python tasks), leave T003
-sed -i 's/- \[ \] T001/- [X] T001/; s/- \[ \] T002/- [x] T002/' "$A_TASKS"
+# Flip T001 and T002 (Go + Python tasks), leave T003.
+# The suffix is attached to -i because that is the one form both GNU sed and
+# the Mac's BSD sed accept; the backup it leaves is removed at once.
+sed -i.bak 's/- \[ \] T001/- [X] T001/; s/- \[ \] T002/- [x] T002/' "$A_TASKS" && rm -f "$A_TASKS.bak"
 NEW=$(bash "${PLUGIN_DIR}/lib/verify/detect-completion.sh" >/dev/null 2>&1; \
       source "${PLUGIN_DIR}/lib/verify/detect-completion.sh"; ss_detect_newly_checked "$A_TASKS" | tr '\n' ' ')
 NEW=$(echo "$NEW" | xargs)

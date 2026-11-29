@@ -31,8 +31,11 @@ C() { printf '\033[%sm' "$1"; }
 RST=$(printf '\033[0m')
 
 # ── Running? A held lock is the ground truth (flock -n fails ⇒ a dispatch owns it)
+# Without flock on PATH (stock macOS) the test below cannot run, and "command
+# not found" used to read as "lock held": every lock file showed as a live
+# build forever. No flock means no dispatch can hold a lock, so skip the check.
 running=""
-if [ -d "$CONDUCT/locks" ]; then
+if [ -d "$CONDUCT/locks" ] && command -v flock >/dev/null 2>&1; then
   for lock in "$CONDUCT"/locks/*.lock; do
     [ -f "$lock" ] || continue
     if ! flock -n -x "$lock" -c true 2>/dev/null < "$lock"; then

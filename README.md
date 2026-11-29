@@ -1,4 +1,4 @@
-# SpecSwarm v7.19.3
+# SpecSwarm v7.19.4
 
 Spec-driven development for Claude Code. Build → Fix → Modify → Ship, with quality gates, multi-agent orchestration, version-controlled specs, **autonomous chunk execution** (v7.1.0–v7.10.0), and the **AUTO-MAGIC loop** (v7.13.0–v7.17.0): a taste model that learns your rulings, assume-first clarification, adversarial verification with teeth, and `/ss:go` — a full feature ladder with a median of ≤4 human touchpoints. v7.18.0 adds the **mentor→builder conduct loop** (`/ss:conduct` + `/ss:mentor-init`), extracted from ~500 audited production dispatches.
 
@@ -22,16 +22,16 @@ Restart Claude Code to activate the plugin. *(Upgrading from v5.x? See [Migratin
 
 | Command      | What it does                                                       |
 | ------------ | ------------------------------------------------------------------ |
-| `/ss:go`     | **The default entry point (v7.17.0)** — the full ladder end-to-end, pausing only at 4 human touchpoints |
 | `/ss:init`   | Set up or refresh project knowledge: tech stack, constitution, quality gates |
-| `/ss:build`  | Spec → plan → tasks → implement → quality score (pre-v7.17 ladder; still supported) |
+| `/ss:build`  | Build a feature: spec → plan → tasks → implement → quality score   |
 | `/ss:fix`    | Test-driven bug fix with auto-retry and silent-failure audit       |
 | `/ss:modify` | Behavior change with impact analysis and backward-compat plan      |
 | `/ss:ship`   | Multi-agent review + quality gate + merge to parent branch         |
+| `/ss:go`     | **The automatic option (v7.17.0)** — the same ladder in one command, pausing only at 4 human touchpoints |
 
 ## v7.1.0–v7.18.0 autonomous-loop commands
 
-The core commands above remain the canonical loop (with `/ss:go` as the v7.17.0 default entry point). The v7.1+ commands compose with them to enable single-session execution and unattended chunks. Each is optional; the core loop works without any of them.
+The core commands above remain the canonical loop (`/ss:go`, added in v7.17.0, runs that loop for you end to end). The v7.1+ commands compose with them to enable single-session execution and unattended chunks. Each is optional; the core loop works without any of them.
 
 | Command             | Since   | What it does                                                                                  |
 | ------------------- | ------- | --------------------------------------------------------------------------------------------- |
@@ -50,11 +50,13 @@ The core commands above remain the canonical loop (with `/ss:go` as the v7.17.0 
 
 Together these implement the **autonomous chunk loop**: pre-batch decisions at 9pm, schedule `/ss:overnight` via cron between 10pm-6am, wake to a phone notification (success or "needs review"). The dual mentor↔builder session pattern is now optional, not required. See [CHANGELOG.md](./CHANGELOG.md) for the full architectural story.
 
+**v7.19.4 — repairs.** No new workflow; each item is a defect with a failing check on v7.19.3. The nine command descriptions left reading "[migrating to /ss:…]" are fixed, and the front door is stated plainly: `/ss:init`, then `/ss:build`, `/ss:fix`, `/ss:modify`, `/ss:ship`, with `/ss:go` as the automatic option. Opening a session no longer writes to `.specswarm/audit.jsonl` (it left every session and every headless builder with an uncommitted change). `/ss:conduct` gets the fixes its pilot had since August: builders no longer inherit an API key from your shell (set `BUILDER_AUTH=api-key` if a key is how you authenticate), a fixed eight-line report header, a role line so a builder never mistakes its own lock for a rival run, the run's own cost on resumed sessions, optional tree guards, a dispatcher that parses under the Mac's stock bash 3.2 (it never had), and a clear stop instead of a false "tree busy" when `flock` is missing (`brew install flock`). Constitution rules and the watchdog now work without GNU `timeout`. The scripts no longer need bash 4: on a stock Mac the Stop hook, `/ss:preflight`'s runner and the rule-hook generator failed or wrote hooks that never fired. Rule hooks also fire when the project is reached through a symlink. The fixture suites finally run in CI, on Linux and on macOS, and both must pass. See [CHANGELOG.md](./CHANGELOG.md).
+
 **v7.19.0 — ss-status: the statusline is the status surface.** A new separate plugin in this marketplace (`/plugin install ss-status@specswarm-marketplace`): a rich statusline plus a real-time background-builder segment for conduct projects — `🔨 building: <name> <elapsed>` / `💀 last build DIED` / `✓ builders idle — safe to close`. One-time `/ss-status:install` wraps whatever statusline you already have (yours keeps rendering, cached; the segment refreshes every 5s even while idle). Born from a day-one v7.18.0 lesson: "any background processes?" really meant "safe to shut down?" — a meant-question of that shape wants a glance surface, not a daemon's notifications, and a daemon dies on every reboot. The watchdog returns to its true niche: between-session monitoring.
 
 **v7.18.0 — CONDUCT, the mentor→builder loop extracted.** The four-minds mentor pilot (Custom Cult v3: ~500 audited dispatches over 7 weeks, ~6/day sustained) becomes first-class machinery. `/ss:conduct` wraps the incident-hardened dispatch script — per-tree locks, process-group timeout kill, survivor + orphan-listener sweeps, opus-pinned headless builders, full per-run audit trail — and teaches the loop's real discipline: the proven prompt grammar and the independent verification protocol (~9 verification commands per dispatch was the pilot's measured ratio; the builder's self-report is a claim, not a fact). `/ss:mentor-init` scaffolds the mentor kit, with a SessionStart hook that makes the mentor role structural instead of a paste-after-every-/clear ritual. The watchdog now pushes conduct run completions/deaths/orphan-servers, answering "is anything running?" before you ask.
 
-**v7.17.0 — `/ss:go`, the single entry point.** The mind-reading loops (taste model, assume-first, adversarial verification, calibration) compose into one command: median ≤4 human touchpoints per shipped chunk — kickoff, one assumptions-review + decision-sheet sitting, sighted gates, ship blessing. Driven by a dedicated Stop hook (`go-loop-hook.sh`, state in `.specswarm/go-loop.state`); every phase command remains a standalone escape hatch and `/ss:build` is unchanged.
+**v7.17.0 — `/ss:go`, the whole ladder in one command.** The mind-reading loops (taste model, assume-first, adversarial verification, calibration) compose into one command: median ≤4 human touchpoints per shipped chunk — kickoff, one assumptions-review + decision-sheet sitting, sighted gates, ship blessing. Driven by a dedicated Stop hook (`go-loop-hook.sh`, state in `.specswarm/go-loop.state`); every phase command remains a standalone escape hatch and `/ss:build` is unchanged.
 
 **v7.16.0 — bakeoff + decided-by-data.** `/ss:bakeoff` makes the calibration loop first-class: N deliberately-diverse candidates → side-by-side contact sheet → one batched verdict → winner pinned with a regression test → ruling distilled into the taste model (hand-run ~15×, this loop converted more fuzzy judgment into deterministic constants than anything else). Specs may defer a fork to a named metric with `[DECIDED-BY-DATA: <metric>, <review-when>]` — tracked by `/ss:metrics` and the watchdog. A new `ground-truth-bias` preflight check WARNs when a plan tunes against acceptance data without addressing provenance (22/26 "user-accepted" items in production were the scorer's own suggestions).
 
@@ -70,7 +72,7 @@ Together these implement the **autonomous chunk loop**: pre-batch decisions at 9
 
 1. Write a clear spec of the feature, sprint, or project that you want.
 2. Run `/ss:init` in your project.
-3. Run `/ss:go "<your feature description referencing your spec document>"` — the full ladder runs itself; you touch it at the assumptions review, the batched decision sheet, sighted sign-offs on visual slices, and the ship blessing. (Prefer step-by-step control? `/ss:build` still works exactly as before.)
+3. Run `/ss:build "<your feature description referencing your spec document>"`. (Want it hands-off? `/ss:go "<the same description>"` runs the full ladder itself; you touch it at the assumptions review, the batched decision sheet, sighted sign-offs on visual slices, and the ship blessing.)
 4. Use `/ss:fix "<bug>"` for anything broken, or `/ss:modify "<change>"` for things that work but aren't right. Repeat as needed.
 5. Run `/ss:ship` when everything's good.
 

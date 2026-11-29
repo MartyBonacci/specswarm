@@ -100,7 +100,7 @@ case "$CURRENT_PHASE" in
     UNCHECKED=$(grep -cE '^[[:space:]]*-[[:space:]]+\[ \][[:space:]]+T[0-9]+' "$TASKS_MD" 2>/dev/null || true)
     TOTAL=${TOTAL:-0}
     UNCHECKED=${UNCHECKED:-0}
-    PENDING=$(find "${REPO_ROOT}/.specswarm/verify-queue" -maxdepth 1 -type f -name '*.pending' 2>/dev/null | wc -l)
+    PENDING=$(find "${REPO_ROOT}/.specswarm/verify-queue" -maxdepth 1 -type f -name '*.pending' 2>/dev/null | wc -l | tr -d ' ')
     if { [ "$TOTAL" -gt 0 ] && [ "$UNCHECKED" -eq 0 ] && [ "$PENDING" -eq 0 ]; } \
        || grep -q "All tasks completed" "$TASKS_MD" 2>/dev/null; then
       NEXT_PHASE="retrospective"
@@ -110,8 +110,8 @@ case "$CURRENT_PHASE" in
 
   "retrospective")
     # Last automated phase — one stop later, hand over to the ship blessing.
-    NEEDS_SIGHTED=$(find "${REPO_ROOT}/.specswarm/verify-queue" -maxdepth 1 -type f -name '*.needs-sighted' 2>/dev/null | wc -l)
-    FLAGGED=$(find "${REPO_ROOT}/.specswarm/verify-queue" -maxdepth 1 -type f -name '*.flagged' 2>/dev/null | wc -l)
+    NEEDS_SIGHTED=$(find "${REPO_ROOT}/.specswarm/verify-queue" -maxdepth 1 -type f -name '*.needs-sighted' 2>/dev/null | wc -l | tr -d ' ')
+    FLAGGED=$(find "${REPO_ROOT}/.specswarm/verify-queue" -maxdepth 1 -type f -name '*.flagged' 2>/dev/null | wc -l | tr -d ' ')
     rm -f "$STATE_FILE"
     SIGHTED_NOTE=""
     [ "$NEEDS_SIGHTED" -gt 0 ] && SIGHTED_NOTE=" ${NEEDS_SIGHTED} task(s) need sighted sign-off (/ss:verify --sighted or the ship-time batch)."
