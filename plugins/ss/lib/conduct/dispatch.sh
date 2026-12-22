@@ -523,6 +523,9 @@ __other_trees() {
     if [ -n "$t" ] && [ "$t" != "$BUILDER_DIR" ]; then printf '%s\n' "$t"; fi
   done
 }
+# macOS keeps lsof in /usr/sbin, which is not on every PATH.
+LSOF="$(command -v lsof 2>/dev/null || true)"
+if [ -z "$LSOF" ] && [ -x /usr/sbin/lsof ]; then LSOF=/usr/sbin/lsof; fi
 __proc_comm() {
   if [ -r "/proc/$1/comm" ]; then cat "/proc/$1/comm" 2>/dev/null
   else ps -o comm= -p "$1" 2>/dev/null | sed -e 's|.*/||' -e 's/[[:space:]]*$//'
@@ -535,7 +538,7 @@ __proc_args() {
 }
 __proc_cwd() {
   if [ -d "/proc/$1" ]; then readlink "/proc/$1/cwd" 2>/dev/null
-  elif command -v lsof >/dev/null 2>&1; then lsof -a -d cwd -p "$1" -Fn 2>/dev/null | sed -n 's/^n//p' | head -n1
+  elif [ -n "$LSOF" ]; then "$LSOF" -a -d cwd -p "$1" -Fn 2>/dev/null | sed -n 's/^n//p' | head -n1
   fi
 }
 __others_hold_the_test_turn() {

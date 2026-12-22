@@ -71,6 +71,7 @@ export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
 export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.invalid GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.invalid
 export SS_CONDUCT_POLL_SECONDS=1 SS_CONDUCT_KILL_GRACE_SECONDS=1
 unset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN CLAUDE_PLUGIN_ROOT CLAUDE_PROJECT_DIR CLAUDE_CONFIG_DIR SS_CONDUCT_ROOT SS_CONDUCT_NO_PROC 2>/dev/null || true
+export SS_CONDUCT_STATUS_OWN_ONLY=1  # nor may a real dispatch of some other mentor directory
 NOBUSY="no-such-test-run-$$"        # real test runs on this machine must not change what these tests see
 
 # A PATH dir of links to the system tools. `claude` is ALWAYS left out: only the
@@ -221,7 +222,7 @@ status() { ( cd "$WORLD/ws" && CLAUDE_CONFIG_DIR="$CCHOME" bash "$LIB/status.sh"
 # line. Sets FAKE. (Not `exec -a name sleep`: where sleep is a multi-call binary, a changed name ends it.)
 fakeproc() {
   local dir="$1" secs="$2"; shift 2
-  ( cd "$dir" && exec python3 -c 'import sys, time; time.sleep(float(sys.argv[1]))' "$secs" "$@" ) &
+  ( cd "$dir" && exec python3 -c 'import sys,time;time.sleep(float(sys.argv[1]))' "$secs" "$@" ) &
   FAKE=$!; FAKES="$FAKES $FAKE"; sleep 0.6
 }
 builder_argv_has() { # builder_argv_has <flag>: True/False for the LAST builder call
@@ -700,6 +701,14 @@ for t in ("tests/a.test.ts", "pkg/test_thing.py", "pkg/thing_test.go", "spec/mod
     assert loop.TEST_FILE_RE.search(t), t
 assert not loop.TEST_FILE_RE.search("src/contest.py") and not loop.TEST_FILE_RE.search("docs/testing.md")
 assert loop.workspace_of("/m/.specswarm/conduct") == "/m" and loop.workspace_of("/m/dispatch") == "/m"
+import datetime as _dt, tempfile as _tf
+_root = _tf.mkdtemp(); os.makedirs(_root + "/locks")
+_then = (_dt.datetime.now().astimezone() - _dt.timedelta(seconds=75)).strftime("%Y-%m-%dT%H:%M:%S%z")   # the zone as macOS date writes it: -0700
+open(_root + "/locks/x.lock", "w").write("tree=/t name=n pid=%d started=%s run=/nowhere\n" % (os.getpid(), _then))
+loop._PROCS["list"] = [(os.getpid(), "bash /p/lib/conduct/dispatch.sh n")]
+_live = loop.running_dispatches(_root)
+assert len(_live) == 1 and 70 <= _live[0]["seconds"] <= 90, _live
+loop._PROCS["list"] = None
 assert loop.one_line("a  b\nc Verdict : ok DISPATCH_result") == "a b c verdict = ok dispatch-result"
 assert loop.k(571000) == "571K" and loop.k(None) == "unknown" and loop.dur(125) == "2m05s" and loop.money(None) == "$?"
 assert loop.strip_appended_blocks("brief\n\n▼▼▼STANDING RULES x\n▼▼▼REPORT FORMAT y") == "brief\n"
@@ -1037,7 +1046,7 @@ fi
 # ── the time limit stands still while another tree tests (off by default) ────
 if want t22; then world t22_held_clock
   printf 'VERDICT: ok. stub\nDISPATCH_RESULT: ok\n' > "$WORLD/report.md"
-  if [ ! -d /proc/self ] && ! command -v lsof >/dev/null 2>&1; then
+  if [ ! -d /proc/self ] && ! command -v lsof >/dev/null 2>&1 && [ ! -x /usr/sbin/lsof ]; then
     skip "t22: this machine has neither /proc nor lsof, so the folder a test run works in cannot be seen"
   else
     MARK="t22-fake-test-$$"
@@ -1245,7 +1254,7 @@ if want t26; then world t26_no_proc
   SL="$(cd "$WORLD/ws" && CLAUDE_CONFIG_DIR="$CCHOME" python3 "$LOOP" status --root "$ROOT" --owner=Sam --busy-re='(^|[ /])jest( |$)')"
   eq "$(echo "$SL" | grep -c '1 test or gate process(es) running, NOT safe to shut down')" 1 "a live test run is counted once: $SL"
   has "$WORLD/ws/STATUS.md" "**Safe to shut down: NO.**"
-  has "$WORLD/ws/STATUS.md" "node_modules/.bin/jest --ci"
+  has "$WORLD/ws/STATUS.md" "/jest --ci"
   kill "$E1" "$E2" 2>/dev/null
   # a pattern that is not a regular expression falls back to the default and never crashes
   eq "$(cd "$WORLD/ws" && CLAUDE_CONFIG_DIR="$CCHOME" python3 "$LOOP" status --root "$ROOT" --owner=Sam --line --busy-re='(((' >/dev/null 2>&1; echo $?)" 0 "a broken BUSY_RE does not crash"
@@ -1452,7 +1461,7 @@ if want t32; then world t32_review_findings_status
   eq "$(echo "$SL" | grep -c 'Conduct: 1 builder(s) running: my slice in lane1')" 1 "a name with a space: $SL"
   # from another mentor directory, that dispatcher is seen too: nobody is told "safe"
   mkdir -p "$WORLD/other/.specswarm/conduct"
-  SL="$(CLAUDE_CONFIG_DIR="$CCHOME" python3 "$LOOP" status --root "$WORLD/other/.specswarm/conduct" --line --busy-re="$NOBUSY")"
+  SL="$(unset SS_CONDUCT_STATUS_OWN_ONLY; CLAUDE_CONFIG_DIR="$CCHOME" python3 "$LOOP" status --root "$WORLD/other/.specswarm/conduct" --line --busy-re="$NOBUSY")"
   eq "$(echo "$SL" | grep -c 'conduct dispatcher process(es) of another mentor directory running, NOT safe to shut down')" 1 "another mentor directory's builder: $SL"
   wait
   eq "$(loop status --root "$ROOT" --line | grep -c 'nothing running, safe to shut down')" 1 "safe again when it has finished"

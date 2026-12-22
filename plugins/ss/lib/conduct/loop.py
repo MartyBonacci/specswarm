@@ -1597,7 +1597,9 @@ def running_dispatches(root, exclude_pid=None):
             continue                                       # its run is final; the dispatcher is only tidying up
         since = None
         try:
-            since = (datetime.datetime.now().astimezone() - datetime.datetime.fromisoformat(kv.get("started", ""))).total_seconds()
+            # macOS `date` writes the zone as -0700; Python before 3.11 reads only -07:00
+            started = re.sub(r"([+-]\d\d)(\d\d)$", r"\1:\2", kv.get("started", ""))
+            since = (datetime.datetime.now().astimezone() - datetime.datetime.fromisoformat(started)).total_seconds()
         except (ValueError, TypeError):
             pass
         out.append({"tree": kv.get("tree"), "name": kv.get("name"), "pid": int(pid), "seconds": since})
@@ -1635,6 +1637,8 @@ def orphan_runs(root, live):
 
 def other_dispatchers(live, exclude_pid=None):
     """Conduct dispatchers on this machine that are not this mentor directory's own runs."""
+    if os.environ.get("SS_CONDUCT_STATUS_OWN_ONLY"):       # the fixture suite: a real dispatch on this machine must not change what it sees
+        return []
     mine = set(r["pid"] for r in live)
     me = os.getpid()
     return [(pid, cmd[:110]) for pid, cmd in list_processes()
@@ -1653,7 +1657,7 @@ def busy_processes(busy_re):
         if pid == me:
             continue
         if pat.search(cmd) and "loop.py" not in cmd and not cmd.startswith(("grep", "pgrep", "rg ")):
-            out.append((pid, cmd[:110]))
+            out.append((pid, cmd[:200]))
     return out
 
 
