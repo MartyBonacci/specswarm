@@ -84,6 +84,8 @@ plugins/ss/
 │   ├── verify/          # v7.4.0: adversarial verification (queue.sh, task-context.sh, detect-completion.sh)
 │   ├── decisions/       # v7.6.0: decision pre-batching scanner (scan-plan.sh)
 │   ├── conduct/         # v7.18.0: mentor→builder dispatch (dispatch.sh) + mentor scaffold (scaffold.sh)
+│   │                    # v7.21.0: loop.py (facts, reviewer, decision queue, STATUS.md, resume guard, lean settings),
+│   │                    #          review-prompt.md, standing-rules.md, decide.sh, status.sh
 │   ├── laws/            # v7.20.0: stack laws — run.sh (vendored into user repos; must stay plugin-free) + setup.sh (install/stamp/check)
 │   └── portable.sh      # v7.19.4: ss_run_capped (a time cap that works without GNU timeout)
 ├── rules/           # Project-level rule references (specswarm-active-build, specswarm-feature-branch)

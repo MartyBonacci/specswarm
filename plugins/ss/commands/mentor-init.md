@@ -21,10 +21,12 @@ The layout this creates (proven in the Custom Cult v3 pilot, ~500 dispatches):
 ├── MENTOR-KICKOFF.md          # the standing role — SessionStart hook injects it every session
 ├── process/
 │   ├── escalation-boundary.md # what self-resolves vs subagent-verifies vs goes to the human
-│   └── PARKING-LOT.md         # verbatim idea capture — the human never holds a mental note
+│   ├── PARKING-LOT.md         # verbatim idea capture — the human never holds a mental note
+│   └── DECISIONS.md           # v7.21.0: written by the dispatcher once a builder asks a question
 ├── dispatch/prompts/          # your authored slice prompts live here
+├── STATUS.md                  # v7.21.0: written by the dispatcher on the first run (what is running, what waits)
 ├── .specswarm/conduct/
-│   ├── config                 # BUILDER_DIR, MODEL, TIMEOUT, WATCH_PORTS
+│   ├── config                 # BUILDER_DIR, MODEL, TIMEOUT, WATCH_PORTS; v7.21.0: REVIEW, LEAN, QUEUE and the rest of the loop's switches
 │   ├── runs/                  # every dispatch's audit trail
 │   └── locks/                 # one-builder-per-tree, mechanically enforced
 └── .claude/
@@ -48,6 +50,7 @@ bash "${CLAUDE_PLUGIN_ROOT}/lib/conduct/scaffold.sh" \
    - **Edit `MENTOR-KICKOFF.md`** to taste — it's the live role text, read by the hook on every session start.
    - **Confirm the Standing Authorizations** in `process/escalation-boundary.md` (especially the push-without-approval checkbox — that's their call, not yours).
    - **Set `WATCH_PORTS`** in `.specswarm/conduct/config` if the project runs dev/e2e webservers.
+   - **Set `OWNER`** there to the name of the person who answers the builder's questions, and look at the loop's switches below it (v7.21.0). New mentor directories start with `LEAN=on`: builders run without the user's plugins and MCP servers. If this project's builders need one of them, say so and set `LEAN=off`.
    - **Restart the Claude Code session** in this directory so the SessionStart hook fires — from then on, every session opens already knowing it's the mentor.
    - First dispatch: `/ss:conduct` (it walks the prompt grammar).
    - Recommended: install the **`ss-status` plugin** from this marketplace and run `/ss-status:install` once — the statusline then shows background-builder state in real time (`🔨 building` / `✓ safe to close`), answering "is anything running?" at a glance with no daemon to manage.

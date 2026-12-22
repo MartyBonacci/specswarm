@@ -14,6 +14,15 @@ args:
   - name: --resume
     description: Builder session_id to resume (from a prior run's output.json) — the recovery path for died runs.
     required: false
+  - name: --resume-anyway
+    description: (v7.21.0) With --resume, when the dispatcher refused the resume because that session carries more than RESUME_MAX_CONTEXT tokens. Resumes anyway; the override is logged.
+    required: false
+  - name: --no-review
+    description: (v7.21.0) Skip the fresh-context reviewer for this one dispatch.
+    required: false
+  - name: --full-profile
+    description: (v7.21.0) Give this one builder the user's plugins and MCP servers although the config says LEAN=on.
+    required: false
   - name: --timeout
     description: Wall-clock budget in seconds. Default 3600. e2e-heavy slices need ≥4500 (75 min) or a TARGETED gate set.
     required: false
@@ -72,7 +81,7 @@ Write the prompt to a file (e.g. `dispatch/prompts/<name>.md` or a scratch path)
 bash "${CLAUDE_PLUGIN_ROOT}/lib/conduct/dispatch.sh" <name> --timeout <secs> < <prompt-file>
 ```
 
-Exit 3 = tree busy (another dispatch holds the lock — wait, never force). The run lands in `.specswarm/conduct/runs/<ts>-<name>/` with `prompt.md`, `output.json`, `result.md`, `stderr.log`, `meta`, `exit-code`. The printed `session_id` is your `--resume` handle.
+Exit 3 = tree busy (another dispatch holds the lock — wait, never force). The run lands in `.specswarm/conduct/runs/<ts>-<name>/` with `prompt.md`, `output.json`, `result.md`, `stderr.log`, `meta`, `exit-code`. The printed `session_id` is your `--resume` handle. Since v7.21.0 the folder also holds `brief.md` (your prompt as you wrote it), `result.builder.md` (the report alone), `dispatcher-block.md`, `review.md`, `review/`, `summary.json` and `prerun.json`.
 
 **What the dispatcher does on every run, so nobody has to remember it (v7.19.4):**
 
@@ -85,6 +94,20 @@ Exit 3 = tree busy (another dispatch holds the lock — wait, never force). The 
 
 Exit 2 = usage, config, or a missing tool (read the message; nothing was started).
 
+**The loop around the builder (v7.21.0).** In the pilot, a rule kept in the dispatcher held and a rule kept in prose faded: the report header held in 205 of 210 runs, while "have a fresh reader check the builder's work" was followed zero times in two months. So these moved into the dispatcher too. If the helper (`lib/conduct/loop.py`) is missing or fails, the run still finishes and the report is extracted as in v7.19.4; the launch output then says that there are no facts and no review.
+
+- **The DISPATCHER block.** `result.md` now opens with a block the builder did not write (`▼▼▼DISPATCHER … ▲▲▲END DISPATCHER`): `RUN` (exit, turns, time, this run's cost, the context the session now carries), `REVIEW`, `FACTS` and `DECISIONS`. The builder's report follows it unchanged. An empty report still leaves `result.md` empty, so the watchdog's empty-result alarm works as before; the block is then in `dispatcher-block.md`.
+- **REVIEW.** After every builder that commits, a fresh reviewer with read-only tools (Read, Grep, Glob; no shell) reads the run's diff against your brief and the builder's report, and answers `pass`, `concerns` or `fail` with findings by file and line. Its full text is `review.md` in the run folder. `did-not-run` means nothing was checked for you. **A `pass` adds to your own verification in §3; it does not replace it.** The reviewer cannot re-run a gate. `REVIEW=off` in the config or `--no-review` for one run turns it off; `REVIEW_MODEL` (default `sonnet`), `REVIEW_TIMEOUT` and `REVIEW_MAX_USD` tune it.
+- **FACTS.** Measured from git after the run, whatever the report says: the tip and its branch, the run's own commits and diff size, pushed or not, tree clean or not, whether the main branch moved. Lines that start with `!` need your eyes: a TIP that does not exist, test files deleted, tests skipped or focused, an env file changed, uncommitted files left behind, commits that reached the main branch, a stack-law ledger that rose, work that is on no branch any more. Lines that start with `·` are notes (new dependencies, CI or lint settings changed, a migration added). Trust these over the report.
+- **DECISIONS.** Every `DECISIONS FOR <owner>:` line in a report is filed in `process/DECISIONS.md` with an id (`D-1`, `D-2`, …). The same question raised again is counted, not filed twice. A question whose slice reaches the main branch unanswered is marked "already on main" and KEEPS counting as waiting until a person closes it. Answer or drop with the command in §6.
+- **STATUS.md** in the mentor directory, rewritten at the start and end of every run: whether it is safe to shut the machine down, each tree's branch, the last runs, what waits on the owner. A file of that name that the dispatcher did not write is left alone (for `DECISIONS.md` the list then lives at `.specswarm/conduct/DECISIONS.md`, and the block names that path).
+- **Resume guard.** A `--resume` is refused (exit 4, nothing started, no run folder) when that session carries more than `RESUME_MAX_CONTEXT` tokens (default 400000). Dispatch fresh and put the state in the brief. `--resume-anyway` overrides and is logged. This applies to the resume recipes in §4 too.
+- **Lean builders.** With `LEAN=on` the builder starts without your plugins and MCP servers and without the mentor directory's own `CLAUDE.md`. New mentor directories get `LEAN=on`. A config written before v7.21.0 has no `LEAN` line and keeps its builders as they were; the dispatcher then says so on every run, in one note, until you choose.
+- **Standing rules.** A short block rides on every brief: work only in your own tree, never push the main branch unless the brief orders it, what belongs under DECISIONS, leave what is not yours alone. `STANDING_RULES=off` turns it off; a `standing-rules.md` beside the config replaces the text.
+- **The time limit can stand still (off by default).** Where your briefs tell builders to take turns testing (one shared test database), set `TEST_WAIT_MAX` to the most seconds a run's limit may be held while another tree's tests run.
+
+Exit 4 = the resume was refused because the session is too large (nothing was started).
+
 ## 3. Independent verification (NON-NEGOTIABLE)
 
 The builder's `result.md` is a *claim*, not a fact. The pilot caught a builder that finished all work, reported "everything green," and exited with the **entire diff uncommitted** — the tell was a report listing files but no commit hashes. Verify yourself, in this order:
@@ -95,7 +118,8 @@ set -o pipefail   # FIRST. A gate piped through tail/grep without pipefail
                   # slice over a RED suite because `… | tail -1` exited 0.
 
 RUN=.specswarm/conduct/runs/<ts>-<name>
-head -8 "$RUN/result.md"                  # the eight-line header first (v7.19.4)
+cat "$RUN/dispatcher-block.md"            # what the dispatcher measured, and the reviewer's verdict (v7.21.0)
+sed -n '/^▲▲▲END DISPATCHER/,$p' "$RUN/result.md" | sed -n '2,9p'   # then the builder's eight-line header (v7.19.4)
 cat "$RUN/result.md"                      # then the full claim
 git -C "$BUILDER_DIR" symbolic-ref -q HEAD    # detached HEAD = restore branch FIRST
 git -C "$BUILDER_DIR" log --oneline <base>..HEAD   # commits ACTUALLY landed?
@@ -105,6 +129,8 @@ git -C "$BUILDER_DIR" diff --stat <base>..HEAD    # read the REAL diff, then git
 ```
 
 A run is **VERIFIED** only when: commits match the report's hashes · the diff does what the report claims · your own gate run is green. Then (if the project uses the verify queue) dispatch the `ss:spec-mentor` adversarial pass on the diff — an external fresh-context read; builder self-audit PASS is structurally worthless (same brain that wrote the code).
+
+Since v7.21.0 a reviewer has already read the diff when you start (the REVIEW line of the block). Settle every `concerns` or `fail` finding before anything merges: fix it with a follow-up dispatch, or decide it is not a defect and say why. A `!` line under FACTS is a measured fact, not an opinion: treat it the same way.
 
 ## 4. Failure modes + resume protocol (all incident-tested, all recoverable)
 
@@ -140,3 +166,16 @@ done
 ```
 
 **Status surface (v7.19.0): the `ss-status` statusline plugin** — install it once (`/ss-status:install`) and the statusline itself answers "is anything running / safe to close?" in real time: `🔨 building: <name> <elapsed>` while a dispatch runs, `💀 last build DIED` on a failed run, `✓ builders idle — safe to close` otherwise. No daemon, nothing to restart after reboots. (The `/ss:watchdog` daemon can also monitor this runs directory, but that's only worth it for out-of-session scenarios; for a live mentor session the statusline is the right surface.)
+
+**Status and decisions (v7.21.0).** Run these from the mentor directory:
+
+```bash
+bash "${CLAUDE_PLUGIN_ROOT}/lib/conduct/status.sh"          # rewrite STATUS.md, print the one-line answer
+bash "${CLAUDE_PLUGIN_ROOT}/lib/conduct/status.sh" --line   # the one line only; writes nothing
+bash "${CLAUDE_PLUGIN_ROOT}/lib/conduct/decide.sh" list
+bash "${CLAUDE_PLUGIN_ROOT}/lib/conduct/decide.sh" close <id> "<the answer, in the owner's own words where they gave them>"
+bash "${CLAUDE_PLUGIN_ROOT}/lib/conduct/decide.sh" drop  <id> "<why it is not a real question>"
+bash "${CLAUDE_PLUGIN_ROOT}/lib/conduct/decide.sh" add   "<a question of your own for the owner>"
+```
+
+`STATUS.md` is only as fresh as the last dispatch. Run `status.sh` before you tell anyone it is safe to shut the machine down: your own gate runs start between dispatches. In a mentor directory, a session also opens with one line that begins `Conduct:` (what is running, how many decisions wait).
