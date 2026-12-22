@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 `/ss:conduct` sent a builder and then described, in prose, what the mentor should check. In the pilot the dispatcher came from, the things the script did by itself held and the things a document asked for faded: the report header the script appends held in 205 of 210 runs, while "have a fresh reader check the builder's work" was followed zero times in two months, and "a fresh builder per slice" lapsed until 31 of 33 dispatches in one week were resumes at a median of 571K tokens. So the checking moved into the dispatcher. It ran that way in the pilot for three weeks (about 60 dispatches), then in a second, unrelated project from a copy with no file changed.
 
-Everything here is additive. If the helper (`lib/conduct/loop.py`) is missing or fails, a run finishes exactly as it did in v7.19.4, and `plugins/ss/test-fixtures/v7.21-conduct-loop.sh` holds a check for that.
+If the helper (`lib/conduct/loop.py`) is missing or fails, a run still finishes and the builder's report is extracted as in v7.19.4: there are then no facts, no review and no filed questions, and the launch output says so. `plugins/ss/test-fixtures/v7.21-conduct-loop.sh` holds a check for that. An independent review of this release found twelve defects the suite had not caught (among them: "safe to shut down" while a builder whose dispatcher was killed was still alive, questions in non-Latin scripts dropped, a changed or wiped uncommitted file of the owner's not seen). Each is fixed and has a check.
 
 ### Added
 
@@ -22,12 +22,15 @@ Everything here is additive. If the helper (`lib/conduct/loop.py`) is missing or
 - **Lean builders (`LEAN=on`).** A settings layer written for the run switches the user's plugins off for the builder only, no MCP server is started, and the mentor directory's own `CLAUDE.md` is kept out. In the pilot a builder was handed 37 plugins and 51 MCP servers while running with permissions bypassed, used none of them in 145 sessions, and carried 60K tokens before its brief (under 8K lean). `--full-profile` gives one run everything. `EXCLUDE_CLAUDE_MD` keeps further instruction files out.
 - **Standing rules on every brief** (`lib/conduct/standing-rules.md`): work only in your own tree, never push the main branch unless the brief orders it, what belongs under DECISIONS, leave uncommitted files that are not yours alone, restore a file only by naming it. A `standing-rules.md` beside the config replaces the text; `STANDING_RULES=off` turns it off.
 - **`TEST_WAIT_MAX` (off by default).** Where builders are told to take turns testing, a run's time limit can stand still while another tree's tests run, up to a cap.
-- `plugins/ss/test-fixtures/v7.21-conduct-loop.sh`: 403 checks with a stand-in `claude` in throwaway git repos.
+- `plugins/ss/test-fixtures/v7.21-conduct-loop.sh`: more than 430 checks with a stand-in `claude` in throwaway git repos.
 
 ### Changed
 
 - **The reviewer is on for every mentor directory, old and new.** After a builder that commits, one more model call is made (in the pilot and the second project: 7 to 80 seconds and $0.10 to $0.80 a review at list price, capped by `REVIEW_MAX_USD`). Set `REVIEW=off` to keep runs as they were.
 - **New mentor directories start with `LEAN=on`.** A config written before this release has no `LEAN` line, and its builders keep their plugins and MCP servers: taking those away on an update could break a builder that uses one. The dispatcher prints one note per run saying so, until the config says `LEAN=on` or `LEAN=off`.
+- **A resume can now be refused.** The guard is on by default at 400K tokens, so a `--resume` from the recovery recipes in `/ss:conduct` can exit 4 where it used to start. Add `--resume-anyway`, or set `RESUME_MAX_CONTEXT=0`.
+- **Every brief now carries the standing rules,** in existing mentor directories too. They tell the builder, among other things, never to push or merge into the main branch unless the brief orders it, and to carry on with the option it recommends when it has a question. `STANDING_RULES=off` sends briefs as before.
+- **A dispatch ends later.** The tree lock is held and `exit-code` is written only after the reviewer has answered, so a run can last up to `REVIEW_TIMEOUT` plus 300 seconds beyond `--timeout`.
 - **`result.md` no longer starts with the builder's first line.** It starts with the DISPATCHER block. The block never contains the strings `VERDICT:` or `DISPATCH_RESULT`, so a script that greps the report for them still finds only the builder's own.
 - The lock file's line gains a last field, `run=<run folder>`. The fields before it are unchanged.
 - The config is read as text even when it holds a stray binary byte (before, such a file made every key unreadable).
@@ -37,7 +40,9 @@ Everything here is additive. If the helper (`lib/conduct/loop.py`) is missing or
 
 - A `pass` from the reviewer adds to the mentor's own verification and does not replace it. The reviewer reads; it cannot run a gate, so gate results in a report stay "unconfirmed" to it. In the two projects it found defects that a builder's report did not mention (a test skipped for a reason that was not true, another person's uncommitted files wiped, a process that would have written into a protocol stream) and once marked a real defect "low" and passed the run.
 - FACTS come from the local clone: "pushed" and "main moved" are what the tree's own remote-tracking refs say. A commit another tree made during the run counts as this run's if this tree ends on it.
-- "Safe to shut down" looks at the whole machine for test runs, not only at this project. `BUSY_RE` says what counts.
+- "Safe to shut down" looks at the whole machine: this mentor directory's own builders and reviewers, a builder of its own that outlived a killed dispatcher, a conduct dispatcher of any other mentor directory, and test runs of any project (`BUSY_RE` says what a test run looks like). It cannot see work that leaves no such process.
+- FACTS compare what each already-uncommitted file held before and after the run, so a builder that changes or wipes one is flagged. A file the brief told the builder to commit is flagged the same way: the flag states a fact, not a fault.
+- `TEST_WAIT_MAX` knows only the trees this mentor directory has sent a builder into at least once.
 - On macOS there is no `/proc`: the status file reads the process list from `ps`, and `TEST_WAIT_MAX` needs `lsof`. The fixture suite covers both paths on Linux; on a real Mac it has run only in CI.
 - The dispatcher writes two files into a mentor directory that earlier versions did not: `STATUS.md`, and `process/DECISIONS.md` once a builder has asked something. A file of either name that the dispatcher did not write is left alone.
 

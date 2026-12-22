@@ -33,7 +33,8 @@
 #   5. STATUS.md      in the mentor directory, rewritten at the start and end of
 #                     every run: what is running, the last runs, what waits.
 # All of it is additive. If lib/conduct/loop.py is missing or fails, the run
-# finishes exactly as it did in v7.19.4.
+# still finishes and the builder's report is extracted as in v7.19.4: there are
+# then no facts, no review and no filed questions, and the output says so.
 #
 # Config file (default: $PWD/.specswarm/conduct/config, KEY=VALUE):
 #   BUILDER_DIR=/abs/path/to/builder/repo   (required unless --dir given)
@@ -510,16 +511,18 @@ set +m
 # writing code at that moment: such a builder gets the extra time too.
 # Needs /proc (Linux) or lsof (macOS) to see where a process runs; without
 # either, time simply counts.
-TEST_RUN_RE="${TEST_RUN_RE:-vitest run|playwright test|jest|pytest|go test|cargo test|rspec|phpunit}"
-OTHER_TREES=""
-if [ "$TEST_WAIT_MAX" -gt 0 ]; then
-  for __lock in "$LOCK_DIR"/*.lock; do
-    [ -f "$__lock" ] || continue
-    __t="$(sed -n '1s/^tree=\(.*\) name=[^ ]* pid=.*$/\1/p' "$__lock" 2>/dev/null)"
-    [ -n "$__t" ] && [ "$__t" != "$BUILDER_DIR" ] && OTHER_TREES="${OTHER_TREES}${__t}
-"
+TEST_RUN_RE="${TEST_RUN_RE:-vitest run|vitest\.mjs run|playwright test|playwright/test/cli\.js test|jest|pytest|go test|cargo test|rspec|phpunit}"
+# The other trees this mentor directory has sent a builder into, one per line. Read again on every
+# look, so a tree first dispatched into after this run began is known too. A tree no builder was
+# ever sent into is not known here, and its tests do not hold the limit.
+__other_trees() {
+  local lock t
+  for lock in "$LOCK_DIR"/*.lock; do
+    [ -f "$lock" ] || continue
+    t="$(sed -n '1s/^tree=\(.*\) name=.* pid=[0-9][0-9]* started=.*$/\1/p' "$lock" 2>/dev/null)"
+    if [ -n "$t" ] && [ "$t" != "$BUILDER_DIR" ]; then printf '%s\n' "$t"; fi
   done
-fi
+}
 __proc_comm() {
   if [ -r "/proc/$1/comm" ]; then cat "/proc/$1/comm" 2>/dev/null
   else ps -o comm= -p "$1" 2>/dev/null | sed -e 's|.*/||' -e 's/[[:space:]]*$//'
@@ -536,7 +539,8 @@ __proc_cwd() {
   fi
 }
 __others_hold_the_test_turn() {
-  local pid comm args cwd other elsewhere=1
+  local pid comm args cwd other elsewhere=1 OTHER_TREES
+  OTHER_TREES="$(__other_trees)"
   [ -n "$OTHER_TREES" ] || return 1
   for pid in $(pgrep -f -- "$TEST_RUN_RE" 2>/dev/null); do
     comm="$(__proc_comm "$pid")"
@@ -672,8 +676,8 @@ set -e
 #   · this run's own cost and the context the session now carries.
 # The result is one DISPATCHER block at the top of result.md. The builder's
 # report follows it unchanged and is also kept alone in result.builder.md. If
-# the helper fails, times out or is missing, the v7.19.4 extraction below runs
-# and the run finishes exactly as it used to.
+# the helper fails, times out or is missing, the v7.19.4 extraction below runs:
+# the report is kept and the run ends, without facts, review or filed questions.
 POST_OK=0
 if [ -f "$LOOP" ]; then
   REVIEW_MODE="$REVIEW"

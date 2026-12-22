@@ -49,7 +49,7 @@ NEVER_BUILD_IN=
 # your own verification; it does not replace it.
 REVIEW=on
 REVIEW_MODEL=sonnet
-# Seconds, and a hard cost cap for one review.
+# Seconds, and a cost cap for one review in US dollars (0 = no cap).
 REVIEW_TIMEOUT=600
 REVIEW_MAX_USD=3
 

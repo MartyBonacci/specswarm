@@ -1344,6 +1344,140 @@ if want t29; then world t29_reviewer
   has "$RUN/result.md" "REVIEW: pass"
 fi
 
+# ── what an independent review of this release found ─────────────────────────
+if want t30; then world t30_review_findings
+  # questions in any script are filed, and two different ones stay two
+  DECISIONS=$'- Удалить старую таблицу заказов? Рекомендую: да.\n- Использовать Redis?\n- Удалить Redis?\n- 古いテーブルを削除しますか？' honest_builder feat/t30 app/q.ts 'export const q = 1;'
+  d t30 --dir "$LANE" --timeout 60 < "$WORLD/brief.md"
+  has "$RUN/result.md" "DECISIONS: 4 new (D-1, D-2, D-3, D-4) · 4 open in all"
+  # a sentence that starts with "N/A" or "none" and then asks for something is a question
+  DECISIONS=$'- N/A for the code; the live payment key rotation needs your sign-off before Friday\n- none blocking. I picked Postgres over Redis for the queue; say so if you want Redis' honest_builder feat/t30b app/q2.ts 'export const q2 = 1;'
+  d t30b --dir "$LANE" --timeout 60 < "$WORLD/brief.md"
+  has "$RUN/result.md" "DECISIONS: 2 new (D-5, D-6)"
+  # a DECISIONS header far down the report, and one without "FOR"
+  { echo 'git checkout -q -B feat/t30c origin/main; echo "export const q3 = 1;" > app/q3.ts; git add -A; git commit -q -m q3; git push -q origin feat/t30c'
+    echo '{ printf "VERDICT: ok. done\n"; for i in $(seq 1 150); do echo "line $i of a long preamble"; done; printf "DECISIONS:\n- Keep the old endpoint for a month?\nDISPATCH_RESULT: ok\n"; } > "$REPORT"'; } > "$WORLD/b.sh"
+  export STUB_BUILDER_SCRIPT="$WORLD/b.sh"
+  d t30c --dir "$LANE" --timeout 60 < "$WORLD/brief.md"
+  has "$RUN/result.md" "DECISIONS: 1 new (D-7)"
+  # more questions than one run may file: said, not dropped in silence
+  { echo 'git checkout -q -B feat/t30d origin/main; echo "export const q4 = 1;" > app/q4.ts; git add -A; git commit -q -m q4; git push -q origin feat/t30d'
+    echo '{ printf "VERDICT: ok. done\nDECISIONS FOR SAM:\n"; for i in $(seq 1 33); do echo "- Is option number $i the right one?"; done; printf "REDS: none\nDISPATCH_RESULT: ok\n"; } > "$REPORT"'; } > "$WORLD/b.sh"
+  d t30d --dir "$LANE" --timeout 60 < "$WORLD/brief.md"
+  has "$RUN/result.md" "! 3 more question(s) in the report were not filed (30 is the most for one run). Read the report"
+  eq "$(grep -c '"ev": "add"' "$ROOT/decisions.jsonl")" 37 "thirty of the thirty-three were filed"
+  # a DECISIONS.md that someone else wrote: the list lives beside the config, and the block points there
+  mkdir -p "$WORLD/ws/process"; echo "our own notes on decisions" > "$WORLD/ws/process/DECISIONS.md"
+  DECISIONS='- A question that must not get lost?' honest_builder feat/t30e app/q5.ts 'export const q5 = 1;'
+  d t30e --dir "$LANE" --timeout 60 < "$WORLD/brief.md"
+  eq "$(cat "$WORLD/ws/process/DECISIONS.md")" "our own notes on decisions" "the foreign file is left alone"
+  has "$RUN/result.md" "open in all · $ROOT/DECISIONS.md"
+  has "$ROOT/DECISIONS.md" "A question that must not get lost?"
+  rm -f "$WORLD/ws/process/DECISIONS.md"
+  # a store that cannot be written: never "filed", always a line that says so
+  if [ "$(id -u)" != "0" ]; then
+    chmod a-w "$ROOT/decisions.jsonl"
+    DECISIONS='- Will this one be stored?' honest_builder feat/t30f app/q6.ts 'export const q6 = 1;'
+    d t30f --dir "$LANE" --timeout 60 < "$WORLD/brief.md"
+    chmod u+w "$ROOT/decisions.jsonl"
+    has "$RUN/result.md" "! dispatcher step failed and was skipped: queue: the builder's questions could NOT be filed"
+    hasnt "$RUN/result.md" "1 new (D-"
+    eq "$(cat "$RUN/exit-code")" 0 "the run still finishes"
+  else
+    skip "t30: running as root, so a file cannot be made unwritable"
+  fi
+  # RESUME_MAX_CONTEXT=0 means no guard, and so no "over the limit" either
+  conf 'RESUME_MAX_CONTEXT=0'; export STUB_CONTEXT=52000
+  honest_builder feat/t30g app/q7.ts 'export const q7 = 1;'
+  d t30g --dir "$LANE" --timeout 60 < "$WORLD/brief.md"; unset STUB_CONTEXT
+  has "$RUN/result.md" "context at end 52K"
+  hasnt "$RUN/result.md" "OVER the"
+  conf
+fi
+
+if want t31; then world t31_review_findings_tree
+  # an uncommitted file that was there before the run is not the builder's: changing it is said
+  echo '// the owner is in the middle of this' >> "$LANE/app/a.ts"; echo 'notes' > "$LANE/scratch.txt"
+  cat > "$WORLD/b.sh" <<'EOF'
+echo '// the builder touched it' >> app/a.ts
+printf 'VERDICT: blocked. Nothing committed.\nDISPATCH_RESULT: partial\n' > "$REPORT"
+EOF
+  export STUB_BUILDER_SCRIPT="$WORLD/b.sh"
+  d t31 --dir "$LANE" --timeout 60 < "$WORLD/brief.md"
+  has "$RUN/result.md" "! 1 file(s) that were already uncommitted before the run were changed during it: app/a.ts"
+  has "$RUN/result.md" "nothing new uncommitted"
+  hasnt "$RUN/result.md" "tree clean"
+  # wiping them is said too
+  cat > "$WORLD/b.sh" <<'EOF'
+git stash -q -u; git stash drop -q
+printf 'VERDICT: blocked. Nothing committed.\nDISPATCH_RESULT: partial\n' > "$REPORT"
+EOF
+  d t31b --dir "$LANE" --timeout 60 < "$WORLD/brief.md"
+  has "$RUN/result.md" "! 2 path(s) that were uncommitted before the run are not any more (committed, restored or deleted): app/a.ts, scratch.txt"
+  # left alone: only the note, and the words say what is true
+  echo 'notes again' > "$LANE/scratch.txt"
+  printf 'printf "VERDICT: blocked. Nothing.\\nDISPATCH_RESULT: partial\\n" > "$REPORT"\n' > "$WORLD/b.sh"
+  d t31c --dir "$LANE" --timeout 60 < "$WORLD/brief.md"
+  hasnt "$RUN/result.md" "  ! "
+  has "$RUN/result.md" "nothing new uncommitted"
+  rm -f "$LANE/scratch.txt"
+  # the scan of added lines: a path that holds a space, and a source line that begins "++ "
+  cat > "$WORLD/b.sh" <<'EOF'
+git checkout -q -B feat/t31d origin/main
+mkdir -p "my app"
+printf 'it.skip("spaced", () => {});\n' > "my app/a.test.ts"
+printf 'let i = 0;\n++ i;\nit.only("after a ++ line", () => {});\n' > tests/plus.test.ts
+git add -A && git commit -q -m "scan" && git push -q origin feat/t31d
+printf 'VERDICT: ok. done\nTIP: %s on feat/t31d\nDISPATCH_RESULT: ok\n' "$(git rev-parse --short HEAD)" > "$REPORT"
+EOF
+  d t31d --dir "$LANE" --timeout 60 < "$WORLD/brief.md"
+  has "$RUN/result.md" "! 2 added line(s) skip or focus a test: my app/a.test.ts, tests/plus.test.ts"
+  # a branch name is text from outside: it cannot put the builder's own marker words into the block
+  cat > "$WORLD/b.sh" <<'EOF'
+git checkout -q -B feat/DISPATCH_RESULT-parser origin/main
+echo 'export const z = 1;' > app/z31.ts; git add -A; git commit -q -m z; git push -q origin feat/DISPATCH_RESULT-parser
+printf 'VERDICT: ok. done\nDISPATCH_RESULT: ok\n' > "$REPORT"
+EOF
+  d t31e --dir "$LANE" --timeout 60 < "$WORLD/brief.md"
+  eq "$(grep -c 'DISPATCH_RESULT' "$RUN/dispatcher-block.md")" 0 "the block never holds the builder's marker word"
+  has "$RUN/dispatcher-block.md" "on feat/dispatch-result-parser"
+fi
+
+if want t32; then world t32_review_findings_status
+  # a dispatch whose name holds a space is seen while it runs
+  honest_builder feat/t32 app/s.ts 'export const s = 1;'; export STUB_BUILDER_SLEEP=6
+  ( cd "$WORLD/ws" && CLAUDE_CONFIG_DIR="$CCHOME" STUB_LOG="$WORLD/stub.log" bash "$DISPATCH" "my slice" --dir "$LANE" --timeout 60 < "$WORLD/brief.md" > "$WORLD/launch-space.log" 2>&1 ) &
+  sleep 2.5; unset STUB_BUILDER_SLEEP
+  SL="$(loop status --root "$ROOT" --line)"
+  eq "$(echo "$SL" | grep -c 'Conduct: 1 builder(s) running: my slice in lane1')" 1 "a name with a space: $SL"
+  # from another mentor directory, that dispatcher is seen too: nobody is told "safe"
+  mkdir -p "$WORLD/other/.specswarm/conduct"
+  SL="$(CLAUDE_CONFIG_DIR="$CCHOME" python3 "$LOOP" status --root "$WORLD/other/.specswarm/conduct" --line --busy-re="$NOBUSY")"
+  eq "$(echo "$SL" | grep -c 'conduct dispatcher process(es) of another mentor directory running, NOT safe to shut down')" 1 "another mentor directory's builder: $SL"
+  wait
+  eq "$(loop status --root "$ROOT" --line | grep -c 'nothing running, safe to shut down')" 1 "safe again when it has finished"
+  # the dispatcher was killed and its builder lives on: that is not "safe"
+  DEAD="$ROOT/runs/20260101-000000-orphan"; mkdir -p "$DEAD"
+  printf 'tree=%s name=orphan pid=999999 started=2026-01-01T00:00:00+00:00 run=%s\n' "$LANE2" "$DEAD" > "$ROOT/locks/lane2-dead.lock"
+  eq "$(loop status --root "$ROOT" --line | grep -c 'nothing running, safe to shut down')" 1 "an old run without an exit code, and no builder of ours alive: safe"
+  fakeproc "$LANE2" 30 claude --print --output-format json --append-system-prompt "ROLE: some other mentor directory's builder, locks under /somewhere/else/locks"; H0=$FAKE
+  eq "$(loop status --root "$ROOT" --line | grep -c 'nothing running, safe to shut down')" 1 "another headless claude on the machine does not count"
+  fakeproc "$LANE2" 30 claude --print --output-format json --append-system-prompt "ROLE: you are the HEADLESS BUILDER. The lock file for this tree under $ROOT/locks is held by YOUR OWN dispatcher"; H=$FAKE
+  SL="$(loop status --root "$ROOT" --line)"
+  eq "$(echo "$SL" | grep -c 'orphan ended without an exit code and a builder of this mentor directory is still alive: it may still be running, NOT safe to shut down')" 1 "a builder that outlived its dispatcher: $SL"
+  kill "$H" "$H0" 2>/dev/null
+  # pnpm starts test runners under other names: they count as test runs
+  python3 - "$LIB" <<'PY' && ok || bad "pnpm-style command lines"
+import sys
+sys.path.insert(0, sys.argv[1])
+import loop
+busy = loop.re.compile(loop.BUSY_DEFAULT)
+assert busy.search("node /r/node_modules/.pnpm/vitest@4/node_modules/vitest/vitest.mjs run --no-file-parallelism")
+assert busy.search("node /r/node_modules/.pnpm/@playwright+test@1/node_modules/@playwright/test/cli.js test --config=e2e.ts")
+assert not busy.search("node /r/node_modules/vitest/vitest.mjs --watch") and not busy.search("node /r/cli.js test")
+PY
+fi
+
 echo ""
 echo "Results: $PASS passed, $FAIL failed, $SKIP skipped"
 [ "$FAIL" -eq 0 ]

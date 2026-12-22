@@ -18,6 +18,7 @@ import argparse
 import datetime
 import fcntl
 import glob
+import hashlib
 import json
 import os
 import re
@@ -67,7 +68,8 @@ SHA_RE = re.compile(r"\b[0-9a-f]{7,40}\b")
 HEADER_KEYS_RE = re.compile(r"[`*]*(REDS|RESIDUE|VERDICT|TIP|BASE|GATES|FILES|DEVIATIONS|DISPATCH_RESULT)\b")
 # A test run that is alive on this machine: the word must be a command or one of its arguments, never part
 # of a longer name or path (so "vscode-jest" and "pytest-language-server" do not count).
-BUSY_DEFAULT = r"(?:^|[\s/])(?:playwright test|vitest run|jest|pytest|cypress run|go test|cargo test|rspec|phpunit)(?:\s|$)"
+BUSY_DEFAULT = (r"(?:^|[\s/])(?:playwright test|@playwright/test/cli\.js test|vitest run|vitest\.mjs run|jest|pytest|cypress run"
+                r"|go test|cargo test|rspec|phpunit)(?:\s|$)")
 BLOCK_OPEN = "▼▼▼DISPATCHER (measured by the conduct dispatcher after the builder finished; the builder did not write this block)"
 BLOCK_CLOSE = "▲▲▲END DISPATCHER"
 GIT_ENV = dict(os.environ, GIT_OPTIONAL_LOCKS="0", GIT_TERMINAL_PROMPT="0")
@@ -362,6 +364,27 @@ def dirty_paths(tree):
     return paths
 
 
+def path_signature(tree, rel):
+    """What an uncommitted path holds right now: a content hash for a file, a word for anything else."""
+    full = os.path.join(tree, rel)
+    try:
+        if os.path.islink(full):
+            return "link:" + os.readlink(full)
+        if os.path.isdir(full):
+            return "dir"
+        if not os.path.exists(full):
+            return "missing"
+        if os.path.getsize(full) > 20_000_000:
+            return "size:%d" % os.path.getsize(full)
+        h = hashlib.sha1()
+        with open(full, "rb") as f:
+            for chunk in iter(lambda: f.read(1 << 20), b""):
+                h.update(chunk)
+        return h.hexdigest()
+    except OSError:
+        return "unreadable"
+
+
 def cmd_prerun(a):
     tree = a.tree
     pre = {"ts": now_iso(), "epoch": int(time.time()), "tree": tree}
@@ -372,6 +395,7 @@ def cmd_prerun(a):
     pre["main_ref"] = main_ref(tree)[0]
     pre["pre_main"] = main_sha(tree)
     pre["pre_dirty"] = dirty_paths(tree)
+    pre["pre_dirty_sig"] = {p: path_signature(tree, p) for p in (pre["pre_dirty"] or [])[:400]}
     pre["pre_reflog_top"] = reflog_top(tree)
     write_atomic(os.path.join(a.run_dir, "prerun.json"), json.dumps(pre, indent=2) + "\n")
     return 0
@@ -387,17 +411,22 @@ NONE_RE = re.compile(r"^(none|n/?a|nothing|nil|no decisions?)\b", re.I)
 def is_none_text(s):
     """True when a DECISIONS line says there is nothing to decide."""
     t = BULLET_RE.sub("", s.strip().strip("`").strip()).strip("`* ").strip()
-    if not re.search(r"[A-Za-z0-9]", t):                      # "—", "-", "…"
+    if not re.search(r"\w", t):                              # "—", "-", "…" (a question in any script has letters)
         return True
     if re.fullmatch(r"[\(\[]?\s*(none|n/?a|nothing|nil)\.?\s*[\)\]]?", t, re.I):
         return True
     if not NONE_RE.match(t) or "?" in t or len(t) >= 120:
         return False
-    return not re.search(r"\b(but|however|except|though|although|unless)\b", t, re.I)
+    if re.search(r"\b(but|however|except|though|although|unless)\b", t, re.I):
+        return False
+    # "none. The brief settled everything." is nothing to decide. A longer sentence after the word is
+    # something the builder wants read ("N/A for the code; the key rotation needs your sign-off").
+    rest = NONE_RE.sub("", t, count=1)
+    return len(re.findall(r"\w+", rest)) <= 6
 
 
 def parse_report(text):
-    rep = {"verdict": None, "verdict_line": None, "tip": None, "tip_candidates": [], "branch": None, "base": None, "files": None, "decisions": [], "result": None}
+    rep = {"verdict": None, "verdict_line": None, "tip": None, "tip_candidates": [], "branch": None, "base": None, "files": None, "decisions": [], "decisions_cut": 0, "result": None}
     lines = text.splitlines()
     head = lines[:120]
     for ln in head:
@@ -419,9 +448,9 @@ def parse_report(text):
         m = re.match(r"FILES:\s*`?(\d+)", s)
         if m and rep["files"] is None:
             rep["files"] = int(m.group(1))
-    for i, ln in enumerate(head):
+    for i, ln in enumerate(lines):                    # anywhere in the report, not only in its first lines
         s = ln.strip().lstrip("`*#> ").strip()
-        if not re.match(r"DECISIONS FOR\b", s, re.I):   # whoever the header names
+        if not re.match(r"DECISIONS(?:\s+FOR\b[^:]*)?\s*[`*]*\s*:", s, re.I):   # whoever the header names, or nobody
             continue
         items = []
         rest = s.split(":", 1)[1].strip().strip("`*").strip() if ":" in s else ""
@@ -453,7 +482,8 @@ def parse_report(text):
                 items.append(t)
             after_blank = False
             j += 1
-        rep["decisions"] = [x for x in (it.strip().strip("`").strip() for it in items) if x and not is_none_text(x)][:12]
+        asked = [x for x in (it.strip().strip("`").strip() for it in items) if x and not is_none_text(x)]
+        rep["decisions"], rep["decisions_cut"] = asked[:30], max(0, len(asked) - 30)
         break
     found = re.findall(r"DISPATCH_RESULT:\s*`?(\w+)", text)
     rep["result"] = found[-1].lower() if found else None
@@ -793,8 +823,17 @@ def collect_facts(tree, pre, rep, brief_text):
             shown = ", ".join(new_dirty[:4]) + (" (+%d more)" % (len(new_dirty) - 4) if len(new_dirty) > 4 else "")
             f["flags"].append("uncommitted changes left in the tree: %s" % shown)
         old = [p for p in dirty if p in before]
+        f["dirty_old"] = len(old)
         if old:
             f["notes"].append("%d path(s) were already uncommitted before the run" % len(old))
+        # what was uncommitted before the run is not the builder's: say so when it changed or is gone
+        sig = pre.get("pre_dirty_sig") or {}
+        changed_old = [p for p in old if p in sig and sig[p] not in ("dir", "unreadable") and path_signature(tree, p) != sig[p]]
+        gone_old = sorted(p for p in before if p not in dirty)
+        if changed_old:
+            f["flags"].append("%d file(s) that were already uncommitted before the run were changed during it: %s" % (len(changed_old), ", ".join(changed_old[:4])))
+        if gone_old:
+            f["flags"].append("%d path(s) that were uncommitted before the run are not any more (committed, restored or deleted): %s" % (len(gone_old), ", ".join(gone_old[:4])))
     return f
 
 
@@ -826,13 +865,16 @@ def scan_diff(tree, a, b, f):
 
     # added lines: skipped tests, and lint or type checks switched off
     rc, diff = git(tree, "diff", "--unified=0", "--no-color", "--no-renames", a, b, "--", ".", *LOCKFILE_EXCLUDES, timeout=120)
-    cur, markers, skips, escapes = None, None, [], []
+    cur, markers, skips, escapes, prev = None, None, [], [], ""
     for ln in (diff or "").splitlines():
-        if ln.startswith("+++ "):
-            cur = ln[6:] if ln.startswith("+++ b/") else None
+        # a file header is "+++ " right after a "--- " line. An added source line can itself begin "++ ".
+        if ln.startswith("+++ ") and prev.startswith("--- "):
+            cur = ln[6:].rstrip("\t") if ln.startswith("+++ b/") else None   # git ends a path that holds a space with a tab
             markers = LANG_BY_EXT.get(os.path.splitext(cur)[1].lower()) if cur else None
+            prev = ln
             continue
-        if not ln.startswith("+") or ln.startswith("+++") or not markers:
+        prev = ln
+        if not ln.startswith("+") or not markers:
             continue
         if markers[0].search(ln):
             skips.append(cur)
@@ -892,17 +934,17 @@ def scan_diff(tree, a, b, f):
 def facts_lines(f):
     if not f.get("ok"):
         return ["FACTS: not measured"]
-    bits = ["tip %s on %s" % (f["tip"][:8], f.get("branch"))]
+    bits = ["tip %s on %s" % (f["tip"][:8], one_line(str(f.get("branch")), 120))]
     if f.get("range"):
         bits.append("%d commit(s), %d file(s), +%d/-%d%s" % (f.get("commits", 0), f.get("files", 0), f.get("ins", 0), f.get("dels", 0), " since the last run" if f.get("continuation") else ""))
     else:
         bits.append("no new commits")
     bits.append("pushed to %s" % ", ".join(f["pushed"][:2]) if f.get("pushed") else "not pushed")
     if f.get("dirty") is not None:
-        bits.append("tree clean" if not f["dirty"] else "tree NOT clean")
+        bits.append("tree NOT clean" if f["dirty"] else ("nothing new uncommitted" if f.get("dirty_old") else "tree clean"))
     if f.get("main_label"):
         bits.append("%s moved" % f["main_label"] if f.get("main_moved") else "%s unchanged" % f["main_label"])
-    out = ["FACTS: " + " · ".join(bits)]
+    out = ["FACTS: " + one_line(" · ".join(bits), 700)]   # branch names are text from outside
     for fl in f.get("flags", []):
         out.append("  ! " + one_line(fl, 300))
     for nt in f.get("notes", []):
@@ -1073,6 +1115,9 @@ class Queue:
         self.path = os.path.join(root, "decisions.jsonl")
         self.lock_path = os.path.join(root, "decisions.lock")
         self.md_path = os.path.join(workspace_of(root), "process", "DECISIONS.md")
+        # a file of that name that someone else wrote is never overwritten: the list then lives beside the config
+        if os.path.exists(self.md_path) and OURS_MARK not in read_text(self.md_path)[:600]:
+            self.md_path = os.path.join(root, "DECISIONS.md")
 
     def _events(self):
         evs = []
@@ -1133,7 +1178,13 @@ class Queue:
 
     @staticmethod
     def norm(text):
-        return re.sub(r"[^a-z0-9]+", " ", text.lower()).strip()
+        return re.sub(r"[\W_]+", " ", text.lower()).strip()   # letters and digits of any script
+
+    def _append(self, obj):
+        """Append one event. Unlike append_jsonl this RAISES when the store cannot be written: a question
+        that was not stored must never be reported as filed."""
+        with open(self.path, "a") as f:
+            f.write(json.dumps(obj, ensure_ascii=False) + "\n")
 
     def add_many(self, texts, slice_name, run, tree, tip):
         """File decision lines. Returns {"new": ids, "again": ids still open, "reopened": ids, "answered": ids}.
@@ -1156,11 +1207,11 @@ class Queue:
                     i = max(by_norm[n])
                     it = items.get(i) or {"status": "open"}
                     kind = ("reopened" if it.get("on_main") else "again") if it["status"] == "open" else "answered"
-                    append_jsonl(self.path, {"ev": "reopen" if kind == "reopened" else "seen", "id": i, "ts": now_iso(), "run": run, "tip": tip, "tree": tree})
+                    self._append({"ev": "reopen" if kind == "reopened" else "seen", "id": i, "ts": now_iso(), "run": run, "tip": tip, "tree": tree})
                     if i not in res[kind]:
                         res[kind].append(i)
                     continue
-                append_jsonl(self.path, {"ev": "add", "id": nxt, "ts": now_iso(), "slice": slice_name, "run": run, "tree": tree, "tip": tip, "text": t})
+                self._append({"ev": "add", "id": nxt, "ts": now_iso(), "slice": slice_name, "run": run, "tree": tree, "tip": tip, "text": t})
                 by_norm[n] = [nxt]
                 res["new"].append(nxt)
                 nxt += 1
@@ -1172,7 +1223,7 @@ class Queue:
             items = self.state()
             if ident not in items:
                 return False
-            append_jsonl(self.path, {"ev": ev, "id": ident, "ts": now_iso(), "answer": answer, "by": by})
+            self._append({"ev": ev, "id": ident, "ts": now_iso(), "answer": answer, "by": by})
             return True
         return self._with_lock(work)
 
@@ -1189,7 +1240,7 @@ class Queue:
                     continue
                 main = main_sha(tree)
                 if main and is_ancestor(tree, tip, main):
-                    append_jsonl(self.path, {"ev": "shipped", "id": i, "ts": now_iso(), "answer": None, "by": "dispatcher"})
+                    self._append({"ev": "shipped", "id": i, "ts": now_iso(), "answer": None, "by": "dispatcher"})
                     n += 1
             return n
         try:
@@ -1413,11 +1464,11 @@ def cmd_postrun(a):
             q.render()
             open_n, open_days = q.open_summary()
         except Exception as e:
-            summary["errors"].append("queue: %s: %s" % (type(e).__name__, e))
+            summary["errors"].append("queue: the builder's questions could NOT be filed (%s: %s). Read them in the report" % (type(e).__name__, e))
 
     # the block
     turns = out.get("num_turns")
-    run_bits = ["%s" % a.name, "exit %s" % a.exit, "%s turns" % ("?" if turns is None else turns), dur(seconds)]
+    run_bits = [one_line(a.name, 120), "exit %s" % a.exit, "%s turns" % ("?" if turns is None else turns), dur(seconds)]
     if resumed_from is not None:
         run_bits.append("cost this run %s (session total %s)" % (money(run_cost), money(total)))
     else:
@@ -1425,7 +1476,7 @@ def cmd_postrun(a):
     run_bits.append("context at end %s" % k(ctx))
     if a.resumed:
         run_bits.append("resumed %s" % a.resumed[:8])
-    if ctx is not None and ctx > a.resume_max:
+    if ctx is not None and a.resume_max and ctx > a.resume_max:
         run_bits.append("OVER the %s resume limit: the next dispatch must be fresh" % k(a.resume_max))
     block = [BLOCK_OPEN, "RUN: " + " · ".join(run_bits)]
     if rv["verdict"] in ("off", "skipped"):
@@ -1434,7 +1485,9 @@ def cmd_postrun(a):
         block.append(review_line(rv, a.run_dir))
     block += facts_lines(facts)
     if a.queue == "on":
-        dpath = os.path.join(workspace_of(root), "process", "DECISIONS.md")
+        dpath = Queue(root).md_path
+        if rep.get("decisions_cut"):
+            block.append("  ! %d more question(s) in the report were not filed (30 is the most for one run). Read the report" % rep["decisions_cut"])
         if any(filed.values()):
             ds = lambda ids: ", ".join("D-%d" % i for i in ids)
             bits = ["%d new%s" % (len(filed["new"]), " (%s)" % ds(filed["new"]) if filed["new"] else "")]
@@ -1446,7 +1499,7 @@ def cmd_postrun(a):
                 bits.append("already answered, and the builder is still asking: %s" % ds(filed["answered"]))
             block.append("DECISIONS: %s · %s open in all · %s" % (" · ".join(bits), open_n, dpath))
         elif open_n:
-            block.append("DECISIONS: none new · %d open in all%s · %s" % (open_n, " (oldest %d days)" % open_days if open_days else "", os.path.join(workspace_of(root), "process", "DECISIONS.md")))
+            block.append("DECISIONS: none new · %d open in all%s · %s" % (open_n, " (oldest %d days)" % open_days if open_days else "", dpath))
         else:
             block.append("DECISIONS: none new · none open")
     if "▼▼▼DISPATCHER" in text or "▲▲▲END DISPATCHER" in text:
@@ -1555,12 +1608,38 @@ def lock_fields(line):
     """A lock file's line: `tree=<path> name=<n> pid=<p> started=<t> run=<dir>`. Paths may hold spaces, so the
     line is cut at the field names, not at every space."""
     kv = {}
-    m = re.match(r"tree=(.*?) name=(\S*) pid=(\d+) started=(\S*)(?: run=(.*))?$", line.strip())
+    m = re.match(r"tree=(.*?) name=(.*?) pid=(\d+) started=(\S*)(?: run=(.*))?$", line.strip())
     if m:
         kv = {"tree": m.group(1), "name": m.group(2), "pid": m.group(3), "started": m.group(4)}
         if m.group(5):
             kv["run"] = m.group(5)
     return kv
+
+
+HEADLESS_RE = re.compile(r"(?:^|[\s/])claude\s(?:.*\s)?(?:--print|-p)(?:\s|$)")
+
+
+def orphan_runs(root, live):
+    """Runs whose dispatcher is gone and that never wrote exit-code: the builder may still be alive."""
+    out, live_pids = [], set(r["pid"] for r in live)
+    for path in sorted(glob.glob(os.path.join(root, "locks", "*.lock"))):
+        line = read_text(path).strip().splitlines()
+        kv = lock_fields(line[0]) if line else {}
+        pid, rundir = kv.get("pid"), kv.get("run")
+        if not pid or not rundir or int(pid) in live_pids or not os.path.isdir(rundir):
+            continue
+        if not os.path.exists(os.path.join(rundir, "exit-code")):
+            out.append(kv.get("name") or os.path.basename(rundir))
+    return out
+
+
+def other_dispatchers(live, exclude_pid=None):
+    """Conduct dispatchers on this machine that are not this mentor directory's own runs."""
+    mine = set(r["pid"] for r in live)
+    me = os.getpid()
+    return [(pid, cmd[:110]) for pid, cmd in list_processes()
+            if "conduct/dispatch.sh" in cmd and pid not in mine and pid != me and str(pid) != str(exclude_pid or "")
+            and not cmd.startswith(("grep", "pgrep", "rg "))]
 
 
 def busy_processes(busy_re):
@@ -1608,6 +1687,12 @@ def cmd_status(a):
     live = running_dispatches(root, a.exclude_pid)
     busy = busy_processes(a.busy_re)
     procs_ok = _PROCS["ok"]
+    # A builder of THIS mentor directory carries the path of its lock folder in its role line, so one that
+    # outlived its dispatcher can be told from any other headless claude on the machine.
+    lock_dir = os.path.join(os.path.abspath(root), "locks")
+    headless = [pid for pid, cmd in list_processes() if lock_dir in cmd and HEADLESS_RE.search(cmd)]
+    orphans = orphan_runs(root, live) if headless else []
+    others = other_dispatchers(live, a.exclude_pid) if not a.exclude_pid else []
     services = []
     for svc in (a.service or []):
         rc, out, _ = run(["systemctl", "--user", "is-active", svc], timeout=5)
@@ -1625,10 +1710,14 @@ def cmd_status(a):
         on_main_n = q.on_main_count()
     except Exception:
         on_main_n = 0
-    safe = not live and not busy and not services and procs_ok
+    safe = not live and not busy and not services and procs_ok and not orphans and not others
     parts = []
     if live:
         parts.append("%d builder(s) running: %s" % (len(live), ", ".join("%s in %s for %s" % (r["name"], os.path.basename(r["tree"] or "?"), dur(r["seconds"])) for r in live)))
+    if orphans:
+        parts.append("%s ended without an exit code and a builder of this mentor directory is still alive: it may still be running" % ", ".join(orphans[:3]))
+    if others:
+        parts.append("%d conduct dispatcher process(es) of another mentor directory running" % len(others))
     if busy:
         parts.append("%d test or gate process(es) running" % len(busy))
     if not procs_ok:
@@ -1650,7 +1739,7 @@ def cmd_status(a):
         return 0
 
     L = ["# Conduct status", "", "%s at %s (at the start and end of every run). Do not edit by hand." % (OURS_MARK, now_iso()), "",
-         "**Safe to shut down: %s**" % ("yes. No builder, reviewer or test run is running." if safe else "NO."), ""]
+         "**Safe to shut down: %s**" % ("yes. No builder or reviewer of any mentor directory is running, and no test run on this machine." if safe else "NO."), ""]
     if not safe:
         for prt in parts:
             L.append("- " + prt)
