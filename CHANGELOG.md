@@ -5,7 +5,7 @@ All notable changes to SpecSwarm and SpecSwarm plugins will be documented in thi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [7.21.0] - unreleased - The loop around the builder: measured facts, a fresh reviewer, a decision queue, a status file
+## [7.21.0] - 2026-12-22 - The loop around the builder: measured facts, a fresh reviewer, a decision queue, a status file
 
 `/ss:conduct` sent a builder and then described, in prose, what the mentor should check. In the pilot the dispatcher came from, the things the script did by itself held and the things a document asked for faded: the report header the script appends held in 205 of 210 runs, while "have a fresh reader check the builder's work" was followed zero times in two months, and "a fresh builder per slice" lapsed until 31 of 33 dispatches in one week were resumes at a median of 571K tokens. So the checking moved into the dispatcher. It ran that way in the pilot for three weeks (about 60 dispatches), then in a second, unrelated project from a copy with no file changed.
 
@@ -43,7 +43,8 @@ If the helper (`lib/conduct/loop.py`) is missing or fails, a run still finishes 
 - "Safe to shut down" looks at the whole machine: this mentor directory's own builders and reviewers, a builder of its own that outlived a killed dispatcher, a conduct dispatcher of any other mentor directory, and test runs of any project (`BUSY_RE` says what a test run looks like). It cannot see work that leaves no such process.
 - FACTS compare what each already-uncommitted file held before and after the run, so a builder that changes or wipes one is flagged. A file the brief told the builder to commit is flagged the same way: the flag states a fact, not a fault.
 - `TEST_WAIT_MAX` knows only the trees this mentor directory has sent a builder into at least once.
-- On macOS there is no `/proc`: the status file reads the process list from `ps`, and `TEST_WAIT_MAX` needs `lsof`. The fixture suite covers both paths on Linux; on a real Mac it has run only in CI.
+- On macOS there is no `/proc`: the status file reads the process list from `ps`, and `TEST_WAIT_MAX` needs `lsof`. Both paths ran on a real Mac in CI only (432 of 432 checks there); nobody has dispatched a builder from a Mac with this version yet.
+- One real builder and one real reviewer were sent through this dispatcher before release, in a scratch repo with Claude Code 2.1.354. Everything else was exercised with a stand-in `claude`.
 - The dispatcher writes two files into a mentor directory that earlier versions did not: `STATUS.md`, and `process/DECISIONS.md` once a builder has asked something. A file of either name that the dispatcher did not write is left alone.
 
 ## [7.20.0] - 2026-11-29 - Stack laws: `/ss:init` writes the checks
