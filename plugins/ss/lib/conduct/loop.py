@@ -1646,6 +1646,11 @@ def other_dispatchers(live, exclude_pid=None):
             and not cmd.startswith(("grep", "pgrep", "rg "))]
 
 
+def shorten(cmd, limit=200):
+    """A long command line with its middle cut out: the end names what is being run."""
+    return cmd if len(cmd) <= limit else cmd[:70] + " … " + cmd[-(limit - 73):]
+
+
 def busy_processes(busy_re):
     out = []
     me = os.getpid()
@@ -1657,7 +1662,7 @@ def busy_processes(busy_re):
         if pid == me:
             continue
         if pat.search(cmd) and "loop.py" not in cmd and not cmd.startswith(("grep", "pgrep", "rg ")):
-            out.append((pid, cmd[:200]))
+            out.append((pid, shorten(cmd)))
     return out
 
 

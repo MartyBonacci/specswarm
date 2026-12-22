@@ -701,6 +701,8 @@ for t in ("tests/a.test.ts", "pkg/test_thing.py", "pkg/thing_test.go", "spec/mod
     assert loop.TEST_FILE_RE.search(t), t
 assert not loop.TEST_FILE_RE.search("src/contest.py") and not loop.TEST_FILE_RE.search("docs/testing.md")
 assert loop.workspace_of("/m/.specswarm/conduct") == "/m" and loop.workspace_of("/m/dispatch") == "/m"
+_long = "/Library/Frameworks/Python.framework/Versions/3.12/Resources/Python.app/Contents/MacOS/Python -c " + "x" * 300 + " node /r/node_modules/.bin/jest --ci"
+assert len(loop.shorten(_long)) == 200 and loop.shorten(_long).endswith("/jest --ci") and loop.shorten(_long).startswith("/Library/") and loop.shorten("short") == "short"
 import datetime as _dt, tempfile as _tf
 _root = _tf.mkdtemp(); os.makedirs(_root + "/locks")
 _then = (_dt.datetime.now().astimezone() - _dt.timedelta(seconds=75)).strftime("%Y-%m-%dT%H:%M:%S%z")   # the zone as macOS date writes it: -0700
