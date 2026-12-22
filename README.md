@@ -1,4 +1,4 @@
-# SpecSwarm v7.20.0
+# SpecSwarm v7.21.0
 
 Spec-driven development for Claude Code. Build → Fix → Modify → Ship, with quality gates, multi-agent orchestration, version-controlled specs, **autonomous chunk execution** (v7.1.0–v7.10.0), and the **AUTO-MAGIC loop** (v7.13.0–v7.17.0): a taste model that learns your rulings, assume-first clarification, adversarial verification with teeth, and `/ss:go` — a full feature ladder with a median of ≤4 human touchpoints. v7.18.0 adds the **mentor→builder conduct loop** (`/ss:conduct` + `/ss:mentor-init`), extracted from ~500 audited production dispatches.
 
@@ -45,10 +45,12 @@ The core commands above remain the canonical loop (`/ss:go`, added in v7.17.0, r
 | `/ss:watchdog`      | v7.9.0  | Background daemon — out-of-session monitor; auto-queues verifications on new commits         |
 | `/ss:overnight`     | v7.10.0 | Run a chunk autonomously while you sleep (cron/systemd/launchd-compatible)                   |
 | `/ss:bakeoff`       | v7.16.0 | Calibration loop: N candidates → contact sheet → verdict → pinned winner + distilled ruling  |
-| `/ss:conduct`       | v7.18.0 | Mentor→builder headless dispatch loop: hardened dispatch + independent verification protocol |
+| `/ss:conduct`       | v7.18.0 | Mentor→builder headless dispatch loop: hardened dispatch, measured facts + a fresh reviewer after every run (v7.21.0), independent verification |
 | `/ss:mentor-init`   | v7.18.0 | Scaffold a mentor directory (kickoff role + SessionStart hook, escalation lanes, parking lot) |
 
 Together these implement the **autonomous chunk loop**: pre-batch decisions at 9pm, schedule `/ss:overnight` via cron between 10pm-6am, wake to a phone notification (success or "needs review"). The dual mentor↔builder session pattern is now optional, not required. See [CHANGELOG.md](./CHANGELOG.md) for the full architectural story.
+
+**v7.21.0 — the loop around the builder.** `/ss:conduct` sent a builder and left the checking to prose. In the pilot, what the dispatcher did by itself held and what a document asked for faded, so the checking moved into the dispatcher: after every builder it measures the tree with git (FACTS), has a fresh read-only reviewer read the diff against the brief and the report (REVIEW), files every question for the owner with an id (`process/DECISIONS.md`), and writes `STATUS.md` (what is running, what waits, is it safe to shut down). It also refuses to resume an oversized builder session, and can start builders without your plugins and MCP servers (`LEAN=on`; new mentor directories get it, existing configs keep their builders as they were). If the helper fails, a run ends as it did in v7.19.4. See [CHANGELOG.md](./CHANGELOG.md).
 
 **v7.20.0 — stack laws: `/ss:init` writes the checks.** The guides are prose, and nothing reads prose at the moment a mistake is made. A stack law is a rule in the owner's own words plus a check in the repo that fails when the rule is broken: `.specswarm/laws.md` holds the words and the check, a ledger records the old sites (it may only shrink), and a planted mistake proves the check works before it is trusted and again on every run. `bash .specswarm/laws/run.sh` needs no plugin, so it runs in CI, in a pre-commit hook, and for any agent. A session start says in one line when the setup needs a look (a law without a check, reworded words, a dependency that moved a major version, a check that nothing runs). `/ss:init --laws` states or refreshes the laws alone.
 

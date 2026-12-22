@@ -42,3 +42,57 @@ OWNER=
 # no builder may work in, for example the tree a running dev server serves.
 REQUIRE_DIR=
 NEVER_BUILD_IN=
+
+# ── The loop around the builder (v7.21.0) ────────────────────────────────────
+# After every builder that commits, a fresh read-only reviewer reads the run's
+# diff against your brief and the builder's report (on | off). A `pass` adds to
+# your own verification; it does not replace it.
+REVIEW=on
+REVIEW_MODEL=sonnet
+# Seconds, and a hard cost cap for one review.
+REVIEW_TIMEOUT=600
+REVIEW_MAX_USD=3
+
+# Builders start without your plugins and MCP servers, and without this
+# directory's own CLAUDE.md (on | off). A config that has no LEAN line at all
+# means off: that is how builders ran before v7.21.0. --full-profile gives one
+# run everything.
+LEAN=on
+# More instruction files to keep out of builders, colon-separated absolute
+# paths (for example a CLAUDE.md above this directory that is about other
+# projects). Only with LEAN=on.
+EXCLUDE_CLAUDE_MD=
+
+# A --resume is refused when that session carries more tokens than this. Above
+# it, dispatch fresh and put the state in the brief. 0 = no guard.
+RESUME_MAX_CONTEXT=400000
+
+# The standing rules ride on every brief (on | off). To change the text, copy
+# the plugin's lib/conduct/standing-rules.md to .specswarm/conduct/standing-rules.md
+# and edit the copy.
+STANDING_RULES=on
+
+# Every "DECISIONS FOR <owner>:" line of a report is filed in
+# process/DECISIONS.md with an id (on | off).
+QUEUE=on
+
+# STATUS.md in this directory, rewritten at the start and end of every run (on | off).
+STATUS=on
+
+# The branch finished work is merged into, when it is not origin's default
+# branch (for example develop).
+MAIN_BRANCH=
+
+# Only where your builders are told to take turns testing (one shared test
+# database): the most seconds a run's time limit may stand still while another
+# tree's tests run. 0 = never. TEST_RUN_RE says what a test run looks like
+# (default: vitest run, playwright test, jest, pytest, go test, cargo test,
+# rspec, phpunit).
+TEST_WAIT_MAX=0
+TEST_RUN_RE=
+
+# What STATUS.md counts as "something is running" besides builders: a regular
+# expression matched against command lines (default: the common test runners),
+# and systemd user services, space-separated.
+BUSY_RE=
+STATUS_SERVICES=

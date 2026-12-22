@@ -19,8 +19,26 @@ if [ -f "${REPO_ROOT}/.specswarm/laws.md" ]; then
   fi
 fi
 
-# emit <message>: the message goes to the person; the stack-law line also goes
-# to the model, so that whoever starts work in this session knows about it.
+# Conduct (v7.21.0). In a mentor directory (the folder that holds
+# .specswarm/conduct): one line on what is running there and what waits on the
+# owner. It only reads: `status.sh --line` writes nothing.
+CONDUCT_LINE=""
+for CONDUCT_HOME in "$PWD" "$REPO_ROOT"; do
+  if [ -f "${CONDUCT_HOME}/.specswarm/conduct/config" ]; then
+    CONDUCT_STATUS="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lib/conduct/status.sh"
+    if [ -f "$CONDUCT_STATUS" ]; then
+      CONDUCT_LINE=$(cd "$CONDUCT_HOME" && bash "$CONDUCT_STATUS" --line 2>/dev/null || true)
+    fi
+    break
+  fi
+done
+if [ -n "$CONDUCT_LINE" ]; then
+  if [ -n "$LAWS_LINE" ]; then LAWS_LINE="${LAWS_LINE} ${CONDUCT_LINE}"; else LAWS_LINE="$CONDUCT_LINE"; fi
+fi
+
+# emit <message>: the message goes to the person; the stack-law line and the
+# conduct line also go to the model, so that whoever starts work in this session
+# knows about them.
 emit() {
   if [ -z "$1" ]; then
     echo '{"decision": "approve"}'

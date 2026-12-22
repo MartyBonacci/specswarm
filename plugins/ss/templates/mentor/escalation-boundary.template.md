@@ -12,7 +12,7 @@ At every "should I check this?" moment, classify into ONE lane:
 - Routine implementation choices with a consistent-with-existing-patterns default.
 
 ### Lane 2 — Fresh-context subagent (no human)
-Dispatch an adversarial subagent (e.g. `ss:spec-mentor`) for:
+Since v7.21.0 the dispatcher's own reviewer reads every builder's diff (`review.md` in the run folder). For what it does not cover, dispatch an adversarial subagent (e.g. `ss:spec-mentor`) for:
 - Verifying a ship / green-gate / "it's done" claim → it reads git + runs tests read-only, adversarially.
 - Diagnosing a failure/flake *before* choosing a remedy (clean-base repro).
 - Pressure-testing a premise against the actual code before it drives a decision.

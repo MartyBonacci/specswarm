@@ -2,7 +2,7 @@
 
 **Fast reference for common SpecSwarm commands and workflows.**
 
-**Version**: v7.20.0 | **Commands**: 23 visible + 11 internal = 34 total | **Language-Agnostic**
+**Version**: v7.21.0 | **Commands**: 23 visible + 11 internal = 34 total | **Language-Agnostic**
 
 **TL;DR (v7.17.0):** `/ss:init` once, then `/ss:go "<feature>"` — the full ladder runs itself, pausing only for the assumptions review, the batched decision sheet, sighted gates, and the ship blessing (`/ss:ship`).
 
@@ -19,7 +19,7 @@
 
 # Verify
 /plugin list
-# Should show: ss v7.20.0
+# Should show: ss v7.21.0
 ```
 
 ---
@@ -426,7 +426,7 @@ project-root/
 ## Version Information
 
 This cheat sheet is for:
-- **SpecSwarm**: v7.20.0
+- **SpecSwarm**: v7.21.0
   - **34 commands** (23 visible + 11 internal)
   - **6 multi-agent subagents** with v7.7.0 explicit model assignments (5 opus, 1 haiku)
   - Natural language core (`build`, `fix`, `ship`, `modify`)
@@ -441,6 +441,7 @@ This cheat sheet is for:
   - **Autonomous Chunk Loop (v7.1.0–v7.10.0):** preflight, notify, intervention, verify (+ spec-mentor), retrospective (+ chunk-retrospective), decisions (+ decision-miner), dry-run (+ dry-run-simulator), watchdog daemon, overnight (cron/systemd/launchd)
   - **AUTO-MAGIC Epic (v7.13.0–v7.17.0):** taste model (distilled rulings that accrete automatically), assume-first clarify (provenance-cited `## Assumptions` ledger), per-task build+lint slice gates, NEEDS-SIGHTED gate on visual slices, ruling distiller (chunk N's catch fires in chunk N+1), overnight auto-resume, `/ss:bakeoff` calibration loop, `[DECIDED-BY-DATA]` markers, and `/ss:go` — the whole ladder in one command (≤4 human touchpoints per chunk)
   - **CONDUCT (v7.18.0):** the mentor→builder loop extracted from ~500 production dispatches — `/ss:conduct` (hardened headless dispatch + independent verification protocol + six failure-mode resume recipes), `/ss:mentor-init` (mentor scaffold with SessionStart role hook), watchdog conduct-run monitoring
+  - **The loop around the builder (v7.21.0):** after every `/ss:conduct` run the dispatcher measures the tree (FACTS), has a fresh read-only reviewer read the diff (REVIEW), files the builder's questions with ids (`process/DECISIONS.md`) and writes `STATUS.md`; it refuses to resume an oversized session, and `LEAN=on` starts builders without plugins and MCP servers
 
 Check your version:
 ```bash
