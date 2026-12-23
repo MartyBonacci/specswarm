@@ -457,7 +457,7 @@ else
   # or not: those are the owner's conversations with the mentor. (A builder does
   # not follow that import anyway, because the file lies outside its own tree;
   # this takes the header away too and does not depend on that.)
-  if [ -f "$LOOP" ] && [ -f "$MENTOR_DIR/CLAUDE.md" ] && grep -q 'specswarm:owner-words' "$MENTOR_DIR/CLAUDE.md" 2>/dev/null; then
+  if [ -f "$LOOP" ] && [ -f "$MENTOR_DIR/CLAUDE.md" ] && grep -q -E 'specswarm:owner-words|^[[:space:]]*@\.specswarm/mentor/owner-words\.md' "$MENTOR_DIR/CLAUDE.md" 2>/dev/null; then
     if python3 "$LOOP" lean-settings --keep-plugins --out="$RUN_DIR/builder-settings.json" --exclude="$(__realpath "$MENTOR_DIR/CLAUDE.md")" >/dev/null 2>>"$RUN_DIR/dispatcher.log"; then
       ARGS+=(--settings "$RUN_DIR/builder-settings.json")
       printf 'owner_words=kept_out\n' >> "$RUN_DIR/meta"

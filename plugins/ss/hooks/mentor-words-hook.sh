@@ -21,17 +21,12 @@ WORDS="$PLUGIN_DIR/lib/mentor/words.py"
 [ -f "$WORDS" ] || exit 0
 MIN="$(cfg WORDS_MIN_CHARS | tr -d '[:space:]')"; case "$MIN" in ""|*[!0-9]*) MIN=500 ;; esac
 MAX="$(cfg WORDS_MAX_TOKENS | tr -d '[:space:]')"; case "$MAX" in ""|*[!0-9]*) MAX=40000 ;; esac
-# shellcheck source=/dev/null
-[ -f "$PLUGIN_DIR/lib/portable.sh" ] && . "$PLUGIN_DIR/lib/portable.sh"
 mkdir -p "$ROOT/.specswarm/mentor" 2>/dev/null || exit 0
 LOG="$ROOT/.specswarm/mentor/hook.log"
 # the log only ever holds failures; if it has grown large, something fails on every turn: start it again
 if [ -f "$LOG" ] && [ "$(wc -c < "$LOG" | tr -d ' ')" -gt 200000 ] 2>/dev/null; then : > "$LOG"; fi
-{
-  if declare -f ss_run_capped >/dev/null 2>&1; then
-    ss_run_capped 20 python3 "$WORDS" build --quiet --root "$ROOT" --owner "$(cfg OWNER)" --min-chars "$MIN" --max-tokens "$MAX"
-  else
-    python3 "$WORDS" build --quiet --root "$ROOT" --owner "$(cfg OWNER)" --min-chars "$MIN" --max-tokens "$MAX"
-  fi
-} </dev/null >/dev/null 2>>"$LOG" || true
+# `--owner=…` in one word: a name that begins with a dash must not be read as an option.
+# The build waits three seconds at most for another build's lock and then leaves, so it needs no
+# outer time limit of its own (the portable one would leave a `sleep` behind after every turn).
+python3 "$WORDS" build --quiet --root="$ROOT" --owner="$(cfg OWNER)" --min-chars="$MIN" --max-tokens="$MAX" </dev/null >/dev/null 2>>"$LOG" || true
 exit 0

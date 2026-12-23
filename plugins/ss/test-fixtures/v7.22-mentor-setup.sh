@@ -43,7 +43,7 @@ ok()    { PASS=$((PASS+1)); }
 bad()   { FAIL=$((FAIL+1)); echo "  ❌ $*"; }
 skip()  { SKIP=$((SKIP+1)); echo "  ⏭  SKIPPED: $1"; }
 has()   { if grep -qF -- "$2" "$1" 2>/dev/null; then ok; else bad "expected in $(basename "$1"): $2"; fi; }
-hasnt() { if grep -qF -- "$2" "$1" 2>/dev/null; then bad "did not expect in $(basename "$1"): $2"; else ok; fi; }
+hasnt() { if [ ! -f "$1" ]; then bad "the file to look in is not there: $1"; elif grep -qF -- "$2" "$1" 2>/dev/null; then bad "did not expect in $(basename "$1"): $2"; else ok; fi; }
 hass()  { case "$1" in *"$2"*) ok ;; *) bad "${3:-text}: expected to find: $2 — got: $(printf '%s' "$1" | head -c 300)" ;; esac; }
 hasnts() { case "$1" in *"$2"*) bad "${3:-text}: must not contain: $2" ;; *) ok ;; esac; }
 eq()    { if [[ "$1" == "$2" ]]; then ok; else bad "${3:-value}: expected '$2', got '$1'"; fi; }
@@ -147,10 +147,12 @@ has "$W" "Grüße: 価格は据え置きです。"
 for noise in "a short one" "TOOLOUTPUT" "REMINDERONLY" "COMPACTSUMMARY" "METAMESSAGE" "SIDECHAIN" "RIDEALONG" "ASSISTANTTEXT" "Request interrupted" "HEADLESSPROMPT" "HARNESSNOTICE" "WAKEUPTEXT"; do hasnt "$W" "$noise"; done
 hasnt "$W" "sk-abcdefghijklmnopqrstuvwxyz012345"
 has "$W" "My key is [masked: looked like a credential]."
-has "$M/.specswarm/mentor/archive/messages.jsonl" "sk-abcdefghijklmnopqrstuvwxyz012345"
+hasnt "$M/.specswarm/mentor/archive/messages.jsonl" "sk-abcdefghijklmnopqrstuvwxyz012345"
+has "$M/.specswarm/mentor/archive/messages.jsonl" "My key is [masked: looked like a credential]."
 eq "$(info "$M" words_messages) $(info "$M" archive_messages) $(info "$M" masked_credentials) $(info "$M" words_left_out)" "3 4 1 0" "three long messages of four typed, one credential masked"
 eq "$(grep -c '^\[20' "$W")" 3 "each message carries its date"
-eq "$(grep -n '^\[20' "$W" | head -1 | grep -c 'The badge')" 1 "oldest first"
+eq "$(awk '/^~~~~$/ { getline; print; exit }' "$W" | grep -c 'The badge')" 1 "oldest first"
+eq "$(grep -c '^~~~~$' "$W")" 6 "each message sits between two lines of tildes"
 # incremental: a new message is added once; a line still being written is left for the next run
 say "$C" "2026-11-03T08:00:00.000Z" "$(long "Ship the booth first, the phone flow can wait until spring." 12)" '{"entrypoint": "cli", "promptSource": "typed", "turnOrigin": "human"}'
 printf '{"type":"user","timestamp":"2026-11-03T08:05:00.000Z","sessionId":"s-1","message":{"role":"user","content":"HALFWRITTEN ' >> "$C"
@@ -186,10 +188,11 @@ python3 -c 'import json,sys; open(sys.argv[1],"a").write(json.dumps({"display": 
 words build --quiet --root "$M" --owner "Pat Lee"
 eq "$(grep -c 'In the conversation file and in the history both' "$W")" 1 "not taken twice"
 # the budget: the newest are kept whole, and the file says where the rest are
-words build --quiet --root "$M" --owner "Pat Lee" --max-tokens 600
+words build --quiet --root "$M" --owner "Pat Lee" --max-tokens 1200
 has "$W" "In the conversation file and in the history both."
 hasnt "$W" "The badge needs another name"
-has "$W" "longer message(s) did not fit the budget of about 0K tokens and are NOT shown here"
+has "$W" "longer message(s) are NOT shown here: they did not fit the budget of about 1K tokens"
+has "$W" "The ones left out are dated from 2026-"
 has "$W" ".specswarm/mentor/archive/messages.jsonl"
 LEFT="$(info "$M" words_left_out)"; if [ "$LEFT" -ge 3 ] 2>/dev/null; then ok; else bad "words_left_out is '$LEFT', expected 3 or more"; fi
 has "$M/.specswarm/mentor/archive/messages.jsonl" "The badge needs another name"
@@ -276,10 +279,10 @@ say "$C" "2026-11-01T10:00:00.000Z" "$(long "First reason, long enough to keep."
 say "$C" "2026-11-02T10:00:00.000Z" "$(long "Second reason, long enough to keep." 30)"
 words build --quiet --root "$M" --owner "Pat Lee"
 OUT="$(words health --root "$M" --owner "Pat Lee")"
-hass "$OUT" "Mentor memory: Pat Lee's words: 2 message(s), about 1K tokens." "counts"
+hass "$OUT" "Mentor memory: Pat Lee's words: 2 message(s), about 8" "counts (a small file is given in tokens, not as 0K or 1K)"
 hasnts "$OUT" "NEEDS A LOOK" "nothing to look at"
 words build --quiet --root "$M" --owner "Pat Lee" --max-tokens 500
-hass "$(words health --root "$M" --owner "Pat Lee")" "; 1 more did not fit the budget and are in the archive." "the budget is said"
+hass "$(words health --root "$M" --owner "Pat Lee")" "Pat Lee's words: none of the 2 longer message(s) fits the budget; they are in the archive." "a budget nothing fits is said, not called empty"
 words build --quiet --root "$M" --owner "Pat Lee"
 words unlink --root "$M" >/dev/null
 OUT="$(words health --root "$M" --owner "Pat Lee")"
@@ -313,6 +316,20 @@ if [ -n "$JQ" ]; then
 else
   skip "[D] no jq: hooks.json and the session-start hook cannot be checked"
 fi
+# Claude Code runs a hook's file itself, not through `bash`: a hook file that is not executable fails
+# with "Permission denied" at every event, silently for the user. (Every test below calls the hook
+# through bash, which would hide that. A real session found it.)
+HOOK_FILES="$(python3 -c 'import json,sys,re
+d=json.load(open(sys.argv[1]))
+for groups in d["hooks"].values():
+    for g in groups:
+        for h in g.get("hooks", []):
+            m=re.match(r"^\"\$\{CLAUDE_PLUGIN_ROOT\}/(hooks/[A-Za-z0-9._-]+\.sh)\"", h.get("command", ""))
+            print(m.group(1) if m else "UNREADABLE:" + h.get("command", ""))' "$PLUGIN_DIR/hooks/hooks.json" | sort -u)"
+eq "$(printf '%s\n' "$HOOK_FILES" | grep -c 'mentor-words-hook.sh')" 1 "the words hook is among the hook commands"
+for hf in $HOOK_FILES; do
+  if [ -f "$PLUGIN_DIR/$hf" ] && [ -x "$PLUGIN_DIR/$hf" ]; then ok; else bad "hooks.json names $hf, which is missing or not executable"; fi
+done
 snap() { ( cd "$1" && find . -type f | sort | xargs cksum 2>/dev/null | cksum ); }
 # outside a mentor directory, and in one without WORDS=on: nothing printed, nothing written, exit 0
 PLAIN="$T/d/plain"; mkdir -p "$PLAIN"; echo x > "$PLAIN/file"; B="$(snap "$PLAIN")"
@@ -487,7 +504,8 @@ has "$C" "# After every builder that commits, a fresh read-only reviewer reads t
 eq "$(cat "$F/old/MENTOR-KICKOFF.md")" "my own kickoff, edited by hand" "the owner's kickoff is untouched"
 has "$F/old/MENTOR-KICKOFF.md.new" "kickoff template: v7.22.0"
 has "$F/old/MENTOR-KICKOFF.md.new" "Old One"
-hass "$OUT" "kickoff: yours is not the current template. The current one is in MENTOR-KICKOFF.md.new" "the kickoff is offered beside the owner's"
+hass "$OUT" "kickoff: yours is not the current template. The current one was written to MENTOR-KICKOFF.md.new" "the kickoff is offered beside the owner's"
+hass "$OUT" "To stop this offer, put the comment <!-- kickoff template: v7.22.0 --> anywhere in your MENTOR-KICKOFF.md." "…with the way to stop the offer"
 eq "$(cat "$F/old/process/escalation-boundary.md")" "my boundary" "other files of the owner's are untouched"
 [ ! -e "$F/old/CLAUDE.md" ] && [ ! -e "$F/old/.specswarm/mentor" ] && ok || bad "the words must stay off until the owner says"
 # …then with the owner's answers
@@ -549,15 +567,229 @@ hass "$OUT" "has no .specswarm/laws.md" "…and it says so"
 bash "$LAWS_SETUP" install --root "$G/app" >/dev/null 2>&1
 OUT="$(cd "$G" && bash "$LAWS_BRIEF" --refresh 2>&1)"; eq "$?" 0 "a current setup"
 hass "$OUT" "is current. Nothing to do, no brief written." "…writes no brief"
-[ ! -e "$G/dispatch/prompts/laws-refresh.md" ] && ok || bad "no brief for a current setup"
+[ -z "$(ls "$G/dispatch/prompts" | grep refresh)" ] && ok || bad "no brief for a current setup"
 printf '\n## Forms use the schema\n\n> Every form is parsed with the schema, never by hand.\n' >> "$G/app/.specswarm/laws.md"
-OUT="$(cd "$G" && bash "$LAWS_BRIEF" --refresh 2>&1)"; eq "$?" 0 "a setup that needs a look"
+OUT="$(cd "$G" && bash "$LAWS_BRIEF" --refresh --name laws-refresh 2>&1)"; eq "$?" 0 "a setup that needs a look"
 RB="$G/dispatch/prompts/laws-refresh.md"
 has "$RB" "# laws-refresh: bring the stack-law setup up to date"
 has "$RB" "      - the law \"Forms use the schema\" has no check yet"
 has "$RB" "No law is added or reworded in this run"
 eq "$(grep -c '{{' "$RB")" 0 "no placeholder is left in the refresh brief"
 OUT="$(cd "$T" && bash "$LAWS_BRIEF" --refresh 2>&1)"; eq "$?" 2 "outside a mentor directory it asks for the tree"
+
+# ═════════════════════════════════════════════════════════════════════════════
+echo ""
+echo "[R] found by an independent review (none of these was caught by the sections above)"
+RV="$T/r"; mkdir -p "$RV"
+# -- a message that cannot be written as UTF-8 (half an emoji) must not stop this build or the next
+M="$RV/sur"; mkdir -p "$M"; PD="$HOME/.claude/projects/$(slug "$M")"; mkdir -p "$PD"; C="$PD/s.jsonl"
+printf '%s\n' '{"type":"user","timestamp":"2026-11-01T10:00:00.000Z","sessionId":"s","message":{"role":"user","content":"Half an emoji \ud83d sits here. '"$(long "The rest of the message is long enough to keep." 14)"'"}}' > "$C"
+words build --quiet --root "$M" --owner Pat 2>"$RV/err"; eq "$?" 0 "a lone surrogate does not fail the build"
+say "$C" "2026-11-02T10:00:00.000Z" "$(long "Typed after the odd one, and it must arrive." 14)"
+words build --quiet --root "$M" --owner Pat; has "$M/.specswarm/mentor/owner-words.md" "Typed after the odd one, and it must arrive."
+has "$M/.specswarm/mentor/owner-words.md" "Half an emoji"
+# -- a build that fails is seen: the health line says so, the hook stays silent, the log holds no message text
+words link --root "$M" --owner Pat >/dev/null
+say "$C" "2026-11-03T10:00:00.000Z" "$(long "SECRETPLAN typed just before the build broke." 14)"
+rm -f "$M/.specswarm/mentor/owner-words.md"; mkdir "$M/.specswarm/mentor/owner-words.md"      # the words file cannot be written
+mkdir -p "$M/.specswarm/conduct"; printf 'WORDS=on\nOWNER=Pat\n' > "$M/.specswarm/conduct/config"
+OUT="$(printf '{}' | CLAUDE_PROJECT_DIR="$M" bash "$WORDS_HOOK" 2>&1)"; eq "$?|$OUT" "0|" "a failing build: the hook is still silent and exits 0"
+has "$M/.specswarm/mentor/hook.log" "words.py failed:"
+hasnt "$M/.specswarm/mentor/hook.log" "SECRETPLAN"
+rmdir "$M/.specswarm/mentor/owner-words.md"; echo placeholder > "$M/.specswarm/mentor/owner-words.md"
+OUT="$(words health --root "$M" --owner Pat)"; eq "$?" 1 "health exits 1 after a failed build"
+hass "$OUT" "NEEDS A LOOK: the last build of the words file failed (" "the health line says the build failed"
+printf '{}' | CLAUDE_PROJECT_DIR="$M" bash "$WORDS_HOOK" >/dev/null 2>&1
+hasnts "$(words health --root "$M" --owner Pat)" "NEEDS A LOOK" "a build that works clears it"
+has "$M/.specswarm/mentor/owner-words.md" "SECRETPLAN typed just before the build broke."
+# -- an owner whose name begins with a dash
+printf 'WORDS=on\nOWNER=-Pat-\n' > "$M/.specswarm/conduct/config"; : > "$M/.specswarm/mentor/hook.log"
+printf '{}' | CLAUDE_PROJECT_DIR="$M" bash "$WORDS_HOOK" >/dev/null 2>&1
+has "$M/.specswarm/mentor/owner-words.md" "# What -Pat- has typed to you"
+eq "$(wc -c < "$M/.specswarm/mentor/hook.log" | tr -d ' ')" 0 "…and nothing in the log"
+# -- what the owner typed is for the owner
+eq "$(ls -ld "$M/.specswarm/mentor" | cut -c1-10) $(ls -l "$M/.specswarm/mentor/archive/messages.jsonl" | cut -c1-10) $(ls -l "$M/.specswarm/mentor/owner-words.md" | cut -c1-10)" "drwx------ -rw------- -rw-------" "the words, the archive and their folder are readable by the owner only"
+# -- another build holds the lock: this one leaves within seconds, without an error
+python3 - "$M/.specswarm/mentor/archive/.lock" <<'PY' &
+import fcntl, sys, time
+f = open(sys.argv[1], "w"); fcntl.flock(f, fcntl.LOCK_EX); time.sleep(8)
+PY
+HOLDER=$!; sleep 1; T0=$(date +%s); words build --quiet --root "$M" --owner Pat; RC=$?; T1=$(date +%s); kill "$HOLDER" 2>/dev/null; wait "$HOLDER" 2>/dev/null
+eq "$RC" 0 "a held lock is not an error"; if [ $((T1 - T0)) -le 6 ]; then ok; else bad "a held lock cost $((T1 - T0)) seconds"; fi
+# -- messages the owner typed that were dropped
+M="$RV/typed"; mkdir -p "$M"; PD="$HOME/.claude/projects/$(slug "$M")"; mkdir -p "$PD"; C="$PD/s.jsonl"
+say "$C" "2026-11-01T10:00:00.000Z" "Caveat: the numbers below are from staging. $(long "Do not quote them to a customer." 20)"
+say "$C" "2026-11-01T10:01:00.000Z" "<system-reminder>a note from the harness</system-reminder>$(long "REMINDERFIRST and then my own words follow." 14)"
+say "$C" "2026-11-01T10:02:00.000Z" "Caveat: The messages below were generated by the user while running local commands. $(long "HARNESSCAVEAT" 60)"
+# one field at a time: each of these alone marks a turn a program sent
+say "$C" "2026-11-01T10:03:00.000Z" "$(long "ONLYENTRYPOINT" 60)" '{"entrypoint": "sdk-ts"}'
+say "$C" "2026-11-01T10:04:00.000Z" "$(long "ONLYPROMPTSDK" 60)" '{"promptSource": "sdk"}'
+say "$C" "2026-11-01T10:05:00.000Z" "$(long "ONLYPROMPTSYSTEM" 60)" '{"promptSource": "system"}'
+say "$C" "2026-11-01T10:06:00.000Z" "$(long "ONLYORIGIN" 60)" '{"turnOrigin": "task_notification"}'
+say "$C" "2026-11-01T10:07:00.000Z" "$(long "QUEUEDWHILEBUSY typed while a turn was running." 14)" '{"entrypoint": "cli", "promptSource": "queued", "turnOrigin": "human"}'
+# typed in ANOTHER folder whose path gives the same project folder name (a/b-c and a/b/c)
+mkdir -p "$RV/other"
+say "$C" "2026-11-01T10:08:00.000Z" "$(long "OTHERFOLDER" 60)" "{\"cwd\": \"$RV/other\"}"
+mkdir -p "$M/below"; say "$C" "2026-11-01T10:09:00.000Z" "$(long "FROMBELOW typed after the session moved into a subfolder." 12)" "{\"cwd\": \"$M/below\"}"
+# things Claude Code would act on if they stood in the file as plain text
+say "$C" "2026-11-01T10:10:00.000Z" "Read @~/notes/pricing-plan.md and @/etc/hostname before you answer. $(long "ATMENTION kept as typed." 25)"
+say "$C" "2026-11-01T10:11:00.000Z" "$(printf 'A message with its own fence:\n~~~~~\ncode here\n~~~~~\n%s' "$(long "OWNFENCE kept whole." 30)")"
+words build --quiet --root "$M" --owner Pat --max-tokens 0; W="$M/.specswarm/mentor/owner-words.md"
+has "$W" "Caveat: the numbers below are from staging."
+has "$W" "REMINDERFIRST and then my own words follow."
+hasnt "$W" "a note from the harness"
+has "$W" "QUEUEDWHILEBUSY"; has "$W" "FROMBELOW"
+for gone in HARNESSCAVEAT ONLYENTRYPOINT ONLYPROMPTSDK ONLYPROMPTSYSTEM ONLYORIGIN OTHERFOLDER; do hasnt "$W" "$gone"; done
+has "$W" "Read @~/notes/pricing-plan.md and @/etc/hostname before you answer."
+# every line that holds an @path lies inside a fenced block (Claude Code loads `@path` lines outside one as files)
+eq "$(awk '/^~~~~+$/ { if (!open) { open = 1; fence = $0 } else if ($0 == fence) open = 0; next } !open && /(^|[[:space:]])@[^[:space:]]/ { n++ } END { print n + 0 }' "$W")" 0 "no @path stands outside a fence"
+eq "$(grep -c '^~~~~~~$' "$W")" 2 "a message that holds a line of five tildes gets a fence of six"
+# -- credential shapes: masked in the words file AND in the archive; plain prose is left alone
+M="$RV/mask"; mkdir -p "$M"; PD="$HOME/.claude/projects/$(slug "$M")"; mkdir -p "$PD"; C="$PD/s.jsonl"
+say "$C" "2026-11-01T10:00:00.000Z" "db postgres://shop:hunter2secret@db.example.invalid/prod and AWS_SECRET_ACCESS_KEY=abcdEFGH1234ijklMNOP5678qrstUVWX9012yzAB and a JWT eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U and ghs_abcdefghijklmnopqrstuvwxyz0123456789 and sk_test_abcdefghijklmnop1234 and shpat_abcdefghijklmnopqrstuvwxyz012345 and npm_abcdefghijklmnopqrstuvwxyz0123456789 and glpat-abcdefghij1234567890 and Authorization: Bearer abcdefghijklmnop1234567890 and password: Tr0ub4dor&3x. The secret: nobody reads the manual, and the token of our thanks is a sticker. $(long "Plain words stay." 20)"
+words build --quiet --root "$M" --owner Pat; W="$M/.specswarm/mentor/owner-words.md"
+for leak in hunter2secret abcdEFGH1234ijklMNOP5678 eyJhbGciOiJIUzI1NiJ9 ghs_abcdefgh sk_test_abcdefgh shpat_abcdefgh npm_abcdefgh glpat-abcdefgh abcdefghijklmnop1234567890 Tr0ub4dor; do
+  hasnt "$W" "$leak"; hasnt "$M/.specswarm/mentor/archive/messages.jsonl" "$leak"
+done
+has "$W" "postgres://shop:[masked: looked like a credential]@db.example.invalid/prod"
+has "$W" "The secret: nobody reads the manual, and the token of our thanks is a sticker."
+# -- the budget: one pasted log must not push the rulings out; other scripts are not counted as Latin
+M="$RV/budget"; mkdir -p "$M"; PD="$HOME/.claude/projects/$(slug "$M")"; mkdir -p "$PD"; C="$PD/s.jsonl"
+for i in 01 02 03 04 05 06 07 08 09 10 11 12; do say "$C" "2026-11-${i}T10:00:00.000Z" "RULING$i $(long "a ruling with its reason, about two thousand characters long." 32)"; done
+say "$C" "2026-11-20T10:00:00.000Z" "PASTEDLOG $(long "a log line that was pasted in one piece and is very long indeed" 1600)"
+words build --quiet --root "$M" --owner Pat --max-tokens 40000; W="$M/.specswarm/mentor/owner-words.md"
+eq "$(grep -c '^RULING' "$W") $(grep -c PASTEDLOG "$W") $(info "$M" words_left_out)" "12 0 1" "twelve rulings stay, the one huge paste is left out"
+has "$W" "one message may take a quarter of the budget at most"
+python3 - "$WORDS" <<'PY' && ok || bad "tokens_of counts other scripts like Latin text"
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("words", sys.argv[1]); w = importlib.util.module_from_spec(spec); spec.loader.exec_module(w)
+latin, cjk = "a ruling " * 100, "価格は据え置きです。" * 90
+sys.exit(0 if w.tokens_of(cjk) >= len(cjk) * 0.9 and w.tokens_of(latin) < len(latin) / 2.5 else 1)
+PY
+# -- CLAUDE.md is the owner's file: byte for byte, whatever it looks like
+faithful() {   # faithful <label> : link then unlink must give $RV/cm/CLAUDE.md back exactly
+  cp -p "$RV/cm/CLAUDE.md" "$RV/cm.before" 2>/dev/null || cp "$RV/cm/CLAUDE.md" "$RV/cm.before"
+  words link --root "$RV/cm" --owner Pat >/dev/null 2>&1; grep -q '^@\.specswarm/mentor/owner-words\.md' "$RV/cm/CLAUDE.md" && ok || bad "$1: link did not add the import line"
+  head -c "$(wc -c < "$RV/cm.before" | tr -d ' ')" "$RV/cm/CLAUDE.md" | cmp -s - "$RV/cm.before" && ok || bad "$1: link changed bytes that were there"
+  words unlink --root "$RV/cm" >/dev/null 2>&1; cmp -s "$RV/cm/CLAUDE.md" "$RV/cm.before" && ok || bad "$1: link then unlink did not give the file back byte for byte"
+}
+mkdir -p "$RV/cm"
+printf '# Notes\r\n\r\nRule one.\r\n' > "$RV/cm/CLAUDE.md"; faithful "CRLF line endings"
+words link --root "$RV/cm" --owner Pat >/dev/null; eq "$(tr -d '\r' < "$RV/cm/CLAUDE.md" | wc -l | tr -d ' ') $(grep -c "$(printf '\r')\$" "$RV/cm/CLAUDE.md")" "$(wc -l < "$RV/cm/CLAUDE.md" | tr -d ' ') $(wc -l < "$RV/cm/CLAUDE.md" | tr -d ' ')" "the block is written with the file's own line endings"; words unlink --root "$RV/cm" >/dev/null
+printf '# Jos\351 keeps notes in Latin-1\n' > "$RV/cm/CLAUDE.md"; faithful "bytes that are not UTF-8"
+printf '# No newline at the end' > "$RV/cm/CLAUDE.md"; faithful "no trailing newline"
+printf '# Private\n' > "$RV/cm/CLAUDE.md"; chmod 600 "$RV/cm/CLAUDE.md"; faithful "mode 600"
+eq "$(ls -l "$RV/cm/CLAUDE.md" | cut -c1-10)" "-rw-------" "the file keeps its permissions"
+rm -f "$RV/cm/CLAUDE.md"; printf '# Agents\n' > "$RV/cm/AGENTS.md"; ln -s AGENTS.md "$RV/cm/CLAUDE.md"
+words link --root "$RV/cm" --owner Pat >/dev/null
+[ -L "$RV/cm/CLAUDE.md" ] && ok || bad "a CLAUDE.md that is a symlink was replaced by a file"
+has "$RV/cm/AGENTS.md" "@.specswarm/mentor/owner-words.md"
+words unlink --root "$RV/cm" >/dev/null; eq "$(cat "$RV/cm/AGENTS.md")" "# Agents" "…and unlink takes it out of the file the link points at"
+rm -f "$RV/cm/CLAUDE.md" "$RV/cm/AGENTS.md"; printf '# Locked\n' > "$RV/cm/CLAUDE.md"; chmod 444 "$RV/cm/CLAUDE.md"
+if [ "$(id -u)" != 0 ]; then
+  OUT="$(words link --root "$RV/cm" --owner Pat 2>&1)"; eq "$?" 1 "a read-only CLAUDE.md: link says it could not, exit 1"
+  hass "$OUT" "CLAUDE.md is read-only. CLAUDE.md was not changed, so the words file is not loaded." "…in plain words"
+  eq "$(cat "$RV/cm/CLAUDE.md") $(ls -l "$RV/cm/CLAUDE.md" | cut -c1-10)" "# Locked -r--r--r--" "…and the file is as it was"
+else skip "running as root: a read-only file cannot be tested"; fi
+chmod 644 "$RV/cm/CLAUDE.md"
+# -- an opening mark whose closing mark was deleted must never cost the text below it
+printf '# Mine\n\n%s\n\n## My own notes\n\nNever deploy on Friday.\n' '<!-- specswarm:owner-words (added by /ss:mentor-init. Remove this whole block to stop loading the file.) -->' > "$RV/cm/CLAUDE.md"
+words link --root "$RV/cm" --owner Pat >/dev/null; words unlink --root "$RV/cm" >/dev/null
+has "$RV/cm/CLAUDE.md" "Never deploy on Friday."
+hasnt "$RV/cm/CLAUDE.md" "@.specswarm/mentor/owner-words.md"
+# -- the marks are there but the import line was taken out: health and link must agree, and link must mend it
+printf '# Mine\n' > "$RV/cm/CLAUDE.md"; words link --root "$RV/cm" --owner Pat >/dev/null; words build --quiet --root "$RV/cm" --owner Pat
+grep -v '^@' "$RV/cm/CLAUDE.md" > "$RV/cm.tmp"; cat "$RV/cm.tmp" > "$RV/cm/CLAUDE.md"
+hass "$(words health --root "$RV/cm" --owner Pat)" "CLAUDE.md here does not load the words file" "marks without the import line: health says not loaded"
+OUT="$(words link --root "$RV/cm" --owner Pat)"; hass "$OUT" "put the line that loads the words file back into the marked block" "…and link mends it"
+eq "$(grep -c '^@\.specswarm/mentor/owner-words\.md$' "$RV/cm/CLAUDE.md") $(grep -c 'specswarm:owner-words' "$RV/cm/CLAUDE.md")" "1 2" "one import line, one block"
+hasnts "$(words health --root "$RV/cm" --owner Pat)" "NEEDS A LOOK" "…and health agrees"
+# -- the import line without the marks is still a file that loads the words
+printf '# Mine\n\n@.specswarm/mentor/owner-words.md\n' > "$RV/cm/CLAUDE.md"
+hasnts "$(words health --root "$RV/cm" --owner Pat)" "does not load" "an import line of the owner's own counts as loading"
+hass "$(words link --root "$RV/cm" --owner Pat)" "already loads the words file (through a line of your own" "link adds no second import"
+hass "$(words unlink --root "$RV/cm")" "Remove that line yourself: nothing was changed." "unlink does not touch a line it did not write"
+if command -v flock >/dev/null 2>&1; then
+  cp "$RV/cm/CLAUDE.md" "$ME/CLAUDE.md"; printf 'BUILDER_DIR=%s\nLEAN=off\nBUSY_RE=%s\n' "$ME/app" "$NOBUSY" > "$ME/.specswarm/conduct/config"
+  go r1; eq "$(argv_has --settings)" "True" "the dispatcher keeps that CLAUDE.md out of a builder too"
+fi
+# -- a words file git already tracks: said plainly, and the ignore line is not added again and again
+M="$RV/tracked"; mkdir -p "$M"; git init -q "$M"; words link --root "$M" --owner Pat >/dev/null; words build --quiet --root "$M" --owner Pat
+git -C "$M" add -f .specswarm/mentor/owner-words.md; git -C "$M" commit -q -m "by mistake"
+OUT="$(words link --root "$M" --owner Pat; words link --root "$M" --owner Pat)"
+hass "$OUT" "WARNING: git already tracks the words file here." "link warns"
+eq "$(grep -c '^\.specswarm/mentor/$' "$M/.gitignore")" 1 "the ignore line stays single"
+hass "$(words health --root "$M" --owner Pat)" "git tracks the words file in this repository" "health says what is true and what to run"
+# -- the conversation's size is not reported from before a compaction
+python3 -c 'import json,sys
+rows=[{"type":"assistant","message":{"model":"m","usage":{"input_tokens":10,"cache_read_input_tokens":915000,"output_tokens":0}}},{"type":"system","subtype":"compact_boundary"},{"type":"user","isCompactSummary":True,"message":{"role":"user","content":"summary"}}]
+open(sys.argv[1],"w").write("\n".join(json.dumps(r) for r in rows)+"\n")' "$RV/compacted.jsonl"
+hasnts "$(words health --root "$RV/cm" --owner Pat --transcript "$RV/compacted.jsonl")" "This conversation now carries" "no size is claimed right after a compaction"
+# -- what counts as a running dispatcher
+python3 - "$PLUGIN_DIR/lib/conduct/loop.py" <<'PY' && ok || bad "runs_dispatcher: a real dispatcher was missed, or a mention was counted"
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("loop", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+yes = ["bash /p/lib/conduct/dispatch.sh a --dir /t", "/bin/bash -x /p/conduct/dispatch.sh a", "bash --norc /p/conduct/dispatch.sh a", "bash -o pipefail /p/conduct/dispatch.sh a", "bash /my plugins/ss/lib/conduct/dispatch.sh a", "sh ./conduct/dispatch.sh"]
+no = ["bash -c cd /x && edit plugins/ss/lib/conduct/dispatch.sh", "vim /p/conduct/dispatch.sh", "grep x /p/conduct/dispatch.sh", "bash -lc 'bash /p/conduct/dispatch.sh a'", "bash other.sh | tee /p/conduct/dispatch.sh.log", "bash /p/conduct/dispatch.sh.bak a"]
+sys.exit(0 if all(m.runs_dispatcher(c) for c in yes) and not any(m.runs_dispatcher(c) for c in no) else 1)
+PY
+# -- a second run tells the truth about what it did not do
+S2="$RV/second"; mkdir -p "$S2"; git init -q "$S2/app"; git -C "$S2/app" commit -q --allow-empty -m one; git init -q "$S2/other"; git -C "$S2/other" commit -q --allow-empty -m one
+( cd "$S2" && bash "$SCAFFOLD" --project-name "Two" --builder-dir ./app --owner Pat >/dev/null 2>&1 )
+OUT="$(cd "$S2" && bash "$SCAFFOLD" --project-name "Two" --builder-dir ./other --words off --lean off 2>&1)"
+hass "$OUT" "The config names $S2/app as the builder tree, not $S2/other. It was not changed" "another --builder-dir is not silently reported as the tree"
+hass "$OUT" "The config already says WORDS=on. --words off did not change it" "--words that changes nothing is said"
+hass "$OUT" "The config already says LEAN=on. --lean off did not change it" "--lean that changes nothing is said"
+# the owner took the block out, as the block itself says to: a later run does not put it back
+words unlink --root "$S2" >/dev/null; cp "$S2/CLAUDE.md" "$RV/claude.before"
+OUT="$(cd "$S2" && bash "$SCAFFOLD" --project-name "Two" --builder-dir ./app 2>&1)"
+eq "$(cmp -s "$S2/CLAUDE.md" "$RV/claude.before" && echo same)" same "a block the owner removed is not put back by a later run"
+hass "$OUT" "The config says WORDS=on, but CLAUDE.md here does not load the words file" "…and the run says how to load it or stop collecting"
+OUT="$(cd "$S2" && bash "$SCAFFOLD" --project-name "Two" --builder-dir ./app --words on 2>&1)"
+has "$S2/CLAUDE.md" "@.specswarm/mentor/owner-words.md"
+# an old config: blank lines after an empty OWNER= stay, CRLF stays, a merged kickoff offer is not overwritten
+S3="$RV/third"; mkdir -p "$S3/.specswarm/conduct"; git init -q "$S3/app"; git -C "$S3/app" commit -q --allow-empty -m one
+printf 'BUILDER_DIR=%s\r\nOWNER=\r\n\r\n\r\n# my note\r\nMODEL=sonnet\r\n' "$S3/app" > "$S3/.specswarm/conduct/config"; echo "my kickoff" > "$S3/MENTOR-KICKOFF.md"
+( cd "$S3" && bash "$SCAFFOLD" --project-name "Three" --builder-dir ./app --owner Pat >/dev/null 2>&1 )
+eq "$(head -6 "$S3/.specswarm/conduct/config" | od -c | tr -s ' ' | cut -d' ' -f2- | tr -d '\n ' )" "$(printf 'BUILDER_DIR=%s\r\nOWNER=Pat\r\n\r\n\r\n# my note\r\nMODEL=sonnet\r\n' "$S3/app" | od -c | tr -s ' ' | cut -d' ' -f2- | tr -d '\n ')" "the old lines stand, blank lines and CRLF included, with only OWNER filled"
+eq "$(grep -c "$(printf '\r')\$" "$S3/.specswarm/conduct/config")" "$(wc -l < "$S3/.specswarm/conduct/config" | tr -d ' ')" "appended settings use the file's own line endings"
+echo "what I merged by hand" > "$S3/MENTOR-KICKOFF.md.new"
+OUT="$(cd "$S3" && bash "$SCAFFOLD" --project-name "Three" --builder-dir ./app 2>&1)"
+eq "$(cat "$S3/MENTOR-KICKOFF.md.new")" "what I merged by hand" "an existing MENTOR-KICKOFF.md.new is left as it is"
+echo '<!-- kickoff template: v7.22.0 -->' >> "$S3/MENTOR-KICKOFF.md"; rm -f "$S3/MENTOR-KICKOFF.md.new"
+OUT="$(cd "$S3" && bash "$SCAFFOLD" --project-name "Three" --builder-dir ./app 2>&1)"
+[ ! -e "$S3/MENTOR-KICKOFF.md.new" ] && ok || bad "the comment that stops the kickoff offer did not stop it"
+hasnts "$OUT" "kickoff:" "…and nothing is said about the kickoff any more"
+# -- the mentor directory is the builder tree: one line about its stack laws, not two with two remedies
+if [ -n "$JQ" ]; then
+  bash "$LAWS_SETUP" install --root "$F/m5" >/dev/null 2>&1
+  printf '\n## Forms use the schema\n\n> Every form is parsed with the schema, never by hand.\n' >> "$F/m5/.specswarm/laws.md"
+  MSG="$(cd "$F/m5" && printf '{}' | bash "$START_HOOK" 2>/dev/null | jq -r '.systemMessage')"
+  eq "$(printf '%s' "$MSG" | grep -o 'Stack laws need a look' | wc -l | tr -d ' ')" 1 "same tree: the stack laws are mentioned once"
+fi
+# -- the brief
+BG="$RV/brief"; mkdir -p "$BG/process"; git init -q "$BG/app"; git -C "$BG/app" commit -q --allow-empty -m one
+( cd "$BG" && bash "$SCAFFOLD" --project-name "B" --builder-dir ./app --owner "Pat Lee" >/dev/null 2>&1 )
+printf '## Forms\n\n> Use the schema.\n' > "$BG/process/laws.md"
+OUT="$(cd "$BG" && bash "$LAWS_BRIEF" --laws-file process/laws.md --minutes 08 2>&1)"; eq "$?" 0 "--minutes 08 is eight minutes, not an error"
+has "$BG/dispatch/prompts/laws-setup.md" "8 minutes."
+has "$BG/dispatch/prompts/laws-setup.md" "the owner is Pat Lee, and the words were recorded on $(date +%Y-%m-%d)."
+has "$BG/dispatch/prompts/laws-setup.md" "this brief tells you to make that one edit to the project's lint, test or CI step"
+# refresh: the builder must read the list BEFORE anything re-stamps, and must leave the owner's lines standing
+bash "$LAWS_SETUP" install --root "$BG/app" >/dev/null 2>&1
+printf '\n## Forms use the schema\n\n> Every form is parsed with the schema, never by hand.\n' >> "$BG/app/.specswarm/laws.md"
+OUT="$(cd "$BG" && bash "$LAWS_BRIEF" --refresh 2>&1)"; RB="$(ls "$BG"/dispatch/prompts/laws-refresh-*.md 2>/dev/null | head -1)"
+[ -n "$RB" ] && ok || bad "a refresh brief gets a dated name of its own, so a second one does not overwrite the first"
+has "$RB" "Do NOT begin with \`setup.sh install\`"
+has "$RB" "If the list holds one of those: leave the stamp alone."
+hasnt "$RB" "start at L1"
+# …because this is what install does to the list (the reason for the rule above)
+BEFORE="$(bash "$LAWS_SETUP" check --root "$BG/app" 2>&1 | grep -c 'no check yet')"; eq "$BEFORE" 1 "check lists the law without a check"
+# a tree the config protects: no brief is written for it
+sed -i.bak "s|^NEVER_BUILD_IN=.*|NEVER_BUILD_IN=/somewhere/else:$BG/app|" "$BG/.specswarm/conduct/config"; rm -f "$BG"/dispatch/prompts/*
+OUT="$(cd "$BG" && bash "$LAWS_BRIEF" --laws-file process/laws.md 2>&1)"; eq "$?" 2 "a tree under NEVER_BUILD_IN gets no brief"
+hass "$OUT" "is listed under NEVER_BUILD_IN in the config, so no builder may work there." "…and it says to name a worktree"
+[ -z "$(ls "$BG/dispatch/prompts" 2>/dev/null)" ] && ok || bad "a brief was written for a protected tree"
 
 # ═════════════════════════════════════════════════════════════════════════════
 echo ""

@@ -44,8 +44,22 @@ if [ -z "$TREE" ] || [ ! -e "$TREE/.git" ]; then
 fi
 TREE="$(__realpath "$TREE")"
 case "$MINUTES" in ""|*[!0-9]*) MINUTES=45 ;; esac
+MINUTES=$((10#$MINUTES)); [ "$MINUTES" -gt 0 ] || MINUTES=45
+# A tree the config protects (NEVER_BUILD_IN, usually because its .env reaches something real): the
+# dispatcher would refuse the brief. Say so now, before a brief names that tree.
+__oldifs="$IFS"; IFS=':'
+for __never in $(cfg NEVER_BUILD_IN); do
+  IFS="$__oldifs"
+  if [ -d "$__never" ] && [ "$(__realpath "$__never")" = "$TREE" ]; then
+    echo "laws-brief.sh: ${TREE} is listed under NEVER_BUILD_IN in the config, so no builder may work there." >&2
+    echo "  Name a worktree of that repository instead: --tree <worktree>   (git -C \"${TREE}\" worktree add ../<name> -b chore/<name>)" >&2
+    exit 2
+  fi
+done
+IFS="$__oldifs"
+OWNER="$(cfg OWNER)"; [ -n "$OWNER" ] || OWNER="the owner"
 if [ -n "$REFRESH" ]; then
-  [ -n "$NAME" ] || NAME="laws-refresh"
+  [ -n "$NAME" ] || NAME="laws-refresh-$(date +%Y%m%d-%H%M)"
   if [ ! -f "$TREE/.specswarm/laws.md" ]; then
     echo "laws-brief.sh: $TREE has no .specswarm/laws.md, so there is nothing to refresh. State the laws first: --laws-file <file>" >&2
     exit 2
@@ -63,7 +77,11 @@ if [ -n "$REFRESH" ]; then
     echo
     printf '%s\n' "$NEEDS" | sed 's/^/    /'
     echo
-    echo "Deal with each line the way Step 6.9 describes for a re-run (start at L1: \`setup.sh install\`, then \`setup.sh check\` is your work list). No law is added or reworded in this run: the owner's words in \`.specswarm/laws.md\` stay exactly as they are. If a line can only be settled by the owner (their words changed, a runner edited by hand), do not settle it: list it under the decisions line of your report."
+    echo "**Your first command is \`bash ${PLUGIN_DIR}/lib/laws/setup.sh check --root .\`. Paste all of its output into your report before you change anything.** That list is your work. Do NOT begin with \`setup.sh install\`: it writes a new stamp, and a new stamp makes the lines below disappear without anyone having settled them."
+    echo
+    echo "Three kinds of line are the owner's to settle, not yours: the owner's words of a law changed, the runner was edited by hand, a dependency moved to a new major version. **If the list holds one of those: leave the stamp alone.** Do not run \`setup.sh install\` or \`setup.sh stamp\`, do the other lines' work, quote each such line under the decisions line of your report, and expect gate 3 to print it still. That is the right end of this run."
+    echo
+    echo "Everything else is yours, the way Step 6.9 describes: a law without a check gets its check and its proof (L3, L4), a check without a ledger is frozen (L5), \"nothing runs the stack-law check\" means wire it into lint, test or CI (L6). Only when no owner's line is in the list: \`setup.sh install\` for a newer runner, and L9 to stamp at the end. No law is added or reworded in this run: the owner's words in \`.specswarm/laws.md\` stay exactly as they are."
   } > "$SLICE_FILE"
 else
   [ -n "$NAME" ] || NAME="laws-setup"
@@ -93,14 +111,14 @@ case "$NAME" in *[!A-Za-z0-9._-]*) echo "laws-brief.sh: --name may hold letters,
 mkdir -p "$(dirname "$OUT")"
 # Fill the template. The slice text is spliced in by python: it holds the owner's words, which no
 # sed replacement may touch.
-python3 - "$TEMPLATE" "$OUT" "$SLICE_FILE" "$NAME" "$TITLE" "$TREE" "chore/${NAME}" "$PRECONDITION" "$PLUGIN_DIR" "$MINUTES" "$PUSH_LINE" <<'PYEOF'
+python3 - "$TEMPLATE" "$OUT" "$SLICE_FILE" "$NAME" "$TITLE" "$TREE" "chore/${NAME}" "$PRECONDITION" "$PLUGIN_DIR" "$MINUTES" "$PUSH_LINE" "$OWNER" "$(date +%Y-%m-%d)" <<'PYEOF'
 import sys
-template, out, slice_file, name, title, tree, branch, pre, plugin, minutes, push_line = sys.argv[1:12]
+template, out, slice_file, name, title, tree, branch, pre, plugin, minutes, push_line, owner, today = sys.argv[1:14]
 text = open(template, encoding="utf-8").read()
 slice_text = open(slice_file, encoding="utf-8", errors="replace").read().rstrip("\n")
 for key, value in (("{{SLICE}}", name), ("{{TITLE}}", title), ("{{BUILDER_DIR}}", tree), ("{{BRANCH}}", branch),
                    ("{{PRECONDITION}}", pre), ("{{PLUGIN_DIR}}", plugin), ("{{BUDGET_MINUTES}}", minutes),
-                   ("{{PUSH_LINE}}", push_line)):
+                   ("{{PUSH_LINE}}", push_line), ("{{OWNER}}", owner), ("{{TODAY}}", today)):
     text = text.replace(key, value)
 text = text.replace("{{SLICE_TEXT}}", slice_text)     # last, so nothing inside the owner's words is taken for a placeholder
 open(out, "w", encoding="utf-8").write(text)

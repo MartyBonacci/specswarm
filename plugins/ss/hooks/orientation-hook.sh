@@ -58,12 +58,14 @@ if [ -n "$CONDUCT_HOME" ] && [ -f "${CONDUCT_HOME}/.specswarm/conduct/config" ];
           TRANSCRIPT=$(printf '%s' "$HOOK_INPUT" | jq -r '.transcript_path // empty' 2>/dev/null || true)
         fi
         CLAUDE_PROJECT_DIR="$CONDUCT_HOME" bash "$SS_PLUGIN/hooks/mentor-words-hook.sh" </dev/null >/dev/null 2>&1 || true
-        MENTOR_LINES=$(python3 "$SS_PLUGIN/lib/mentor/words.py" health --line --root "$CONDUCT_HOME" --owner "$(mcfg OWNER)" --transcript "$TRANSCRIPT" 2>/dev/null || true)
+        MENTOR_LINES=$(python3 "$SS_PLUGIN/lib/mentor/words.py" health --line --root="$CONDUCT_HOME" --owner="$(mcfg OWNER)" --transcript="$TRANSCRIPT" 2>/dev/null || true)
       fi
       ;;
   esac
   BUILDER_TREE="$(mcfg BUILDER_DIR)"
-  if [ -n "$BUILDER_TREE" ] && [ -f "$BUILDER_TREE/.specswarm/laws.md" ] && [ -f "$SS_PLUGIN/lib/laws/setup.sh" ]; then
+  # (when the builder tree IS this folder, the line near the top of this hook has already said it)
+  if [ -n "$BUILDER_TREE" ] && [ -d "$BUILDER_TREE" ] && [ "$(cd "$BUILDER_TREE" 2>/dev/null && pwd -P)" != "$(cd "$CONDUCT_HOME" 2>/dev/null && pwd -P)" ] \
+     && [ -f "$BUILDER_TREE/.specswarm/laws.md" ] && [ -f "$SS_PLUGIN/lib/laws/setup.sh" ]; then
     # for a mentor the remedy is a builder with the refresh brief, not /ss:init in this folder
     TREE_LAWS=$(bash "$SS_PLUGIN/lib/laws/setup.sh" check --root "$BUILDER_TREE" --line 2>/dev/null | sed -e 's| Run /ss:init --laws\.$| Send a builder with the refresh brief (/ss:mentor-init, step 4).|' || true)
     if [ -n "$TREE_LAWS" ]; then

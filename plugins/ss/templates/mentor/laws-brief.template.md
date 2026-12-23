@@ -25,15 +25,16 @@ If one fails, STOP and report the mismatch.
 
 - Read `{{PLUGIN_DIR}}/commands/init.md` from the line `<!-- ========== STACK LAWS` to the line `<!-- ========== END STACK LAWS ========== -->`. That is Step 6.9.
 - You do not have the plugin loaded, so wherever that text says `${CLAUDE_PLUGIN_ROOT}`, use `{{PLUGIN_DIR}}`, and where it says to run `/ss:init --laws`, do the steps yourself.
-- Follow its paragraph **"If you are a headless builder"**: L1, then L3 to L6, then L9. Go through the two scripts it names. Do not hand-write a ledger or a stamp.
+- Follow its paragraph **"If you are a headless builder"**: L1, then L3 to L6, then L9, unless THE SLICE above gives another order. Go through the two scripts it names. Do not hand-write a ledger or a stamp.
+- Where a law's section wants who said it and when: the owner is {{OWNER}}, and the words were recorded on {{TODAY}}.
 
 ## RULINGS
 
 - **The owner's words are not yours to change.** Copy each law's words exactly as they stand in the file named above. Do not invent a law, reword one, merge two, or drop one. If a law cannot be checked by a pattern or a command, state it without a check, as Step 6.9 describes, and say so in your report.
 - **Never take a law from the code.** The code holds both the pattern the owner wants and the one they are leaving.
 - **A ledger may only shrink.** Freeze the old sites the procedure finds. Do not fix them in this run, and never raise a count.
-- **Stay inside `.specswarm/`** and the one place where the check is wired into lint, test or CI. Do not edit `CLAUDE.md`, application code or an existing gate unless Step 6.9 tells a headless builder to.
-- Put every question under the decisions line of your report. Do not guess.
+- **Where you may write.** Inside `.specswarm/`, and in the one place that makes the project run the check (L6): this brief tells you to make that one edit to the project's lint, test or CI step, and no other edit to a gate. A law that needs a command (`check: command`) keeps its script under `.specswarm/laws/` too. Do not edit `CLAUDE.md` or application code.
+- **Questions.** Do not guess. Put the most important ones (three at most) under the decisions line of your report, each with your recommendation, and list any others in the body of the report under "More questions".
 
 Decided for this slice; flag disagreements, don't silently deviate.
 

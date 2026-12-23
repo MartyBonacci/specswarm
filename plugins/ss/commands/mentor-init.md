@@ -77,7 +77,7 @@ bash "${CLAUDE_PLUGIN_ROOT}/lib/conduct/scaffold.sh" \
 
 **What it is.** With `WORDS=on`:
 
-- `.specswarm/mentor/owner-words.md` holds the owner's longer messages to the mentor in this directory (500 characters or more), word for word, dated, oldest first. No model writes it and nothing is summarized. Text that looks like a credential is masked.
+- `.specswarm/mentor/owner-words.md` holds the owner's longer messages to the mentor in this directory (500 characters or more), word for word, dated, oldest first. No model writes it and nothing is summarized. Text that looks like a credential is masked before it is stored (common shapes only: it is a seat belt, not a guarantee).
 - This directory's `CLAUDE.md` gets one marked block that imports that file (an existing `CLAUDE.md` is kept, and the block is added at its end). So the mentor has the words at every start and gets them back after every compaction.
 - The plugin's hooks rebuild the file after every turn and before every compaction. An append-only archive beside it keeps every message, so the words outlive the conversation files Claude Code deletes after 30 days.
 - A session in this directory opens with one line that begins `Mentor memory:`. If that line says `NEEDS A LOOK`, tell the owner at once.
@@ -87,7 +87,9 @@ bash "${CLAUDE_PLUGIN_ROOT}/lib/conduct/scaffold.sh" \
 - The file holds what they typed to the mentor. It stays on this machine, under `.specswarm/mentor/`. If this directory is inside a git repository, that folder is added to `.gitignore`.
 - Builders never receive it: the dispatcher keeps this directory's `CLAUDE.md` out of every builder.
 - The file has a budget (`WORDS_MAX_TOKENS`, 40000 by default, about a fifth of a 200K context). When the messages no longer fit, the newest are kept and the file says where the rest are. With a larger context window they can raise it.
-- To switch it off: `WORDS=off` in the config, and `python3 "${CLAUDE_PLUGIN_ROOT}/lib/mentor/words.py" unlink` takes the block out of `CLAUDE.md`.
+- To switch it off: `WORDS=off` in the config, and `python3 "${CLAUDE_PLUGIN_ROOT}/lib/mentor/words.py" unlink` takes the block out of `CLAUDE.md`. Removing the block by hand also stops the loading; a later run of this command does not put it back unless it is told `--words on`.
+- The archive (`.specswarm/mentor/archive/messages.jsonl`) keeps every message they typed in this directory, also after Claude Code has deleted the conversation itself. To take a message out for good, delete its line from that file; the next turn rebuilds the words file without it. To take everything out, delete `.specswarm/mentor/`.
+- What is not in the file: short replies ("yes", "option 2"), and anything typed through a program other than Claude Code's own terminal or app (turns that arrive through an SDK are taken as sent by a program).
 
 The words cannot be used when the mentor directory is itself the builder tree (its `CLAUDE.md` is then the builders' own). The scaffold switches them off and says so.
 
@@ -107,7 +109,7 @@ bash "${CLAUDE_PLUGIN_ROOT}/lib/conduct/laws-brief.sh" --laws-file process/stack
 
 4. Verify the run as `/ss:conduct` §3 says, and in particular: the owner's words in `.specswarm/laws.md` are exactly the ones in your file; `bash .specswarm/laws/run.sh prove` and `bash .specswarm/laws/run.sh` pass when YOU run them in the builder's tree; `bash "${CLAUDE_PLUGIN_ROOT}/lib/laws/setup.sh" check --root <tree>` prints nothing. Bring the builder's questions and each law's count of old sites to the owner.
 
-**If it has stack laws, and a session-start line or a dispatch says the setup "needs a look"** (a law without a check, the owner's words changed, a dependency that moved a major version, a newer runner): that is a builder job too. Send it before the next feature:
+**If it has stack laws, and a session-start line or a dispatch says the setup "needs a look"** (a law without a check, the owner's words changed, a dependency that moved a major version, a newer runner): that is a builder job too. Three kinds of line are the owner's to settle (their words changed, the runner was edited by hand, a dependency moved a major version): the brief tells the builder to leave those standing and bring them back as questions, so ask the owner, and send the builder again once they have answered. A law the owner chose to leave without a check keeps its line: that is a true statement, not a job. Otherwise send it before the next feature:
 
 ```bash
 bash "${CLAUDE_PLUGIN_ROOT}/lib/conduct/laws-brief.sh" --refresh

@@ -1638,9 +1638,27 @@ def orphan_runs(root, live):
     return out
 
 
-# A shell that RUNS the dispatcher: `bash …/conduct/dispatch.sh <name> …`. A command line that only mentions
-# the path (an editor, a grep, a `bash -c "…"` whose text holds it) is not one.
-DISPATCHER_RE = re.compile(r"^(?:\S*/)?(?:ba)?sh\s+(?:-[abd-zA-Z]\S*\s+)*\S*conduct/dispatch\.sh(?:\s|$)")
+# A shell that RUNS the dispatcher: `bash [options] …/conduct/dispatch.sh <name> …`. A command line that
+# only mentions the path (an editor, a grep, a `bash -c "…"` whose text holds it) is not one.
+SHELL_RE = re.compile(r"^(?:\S*/)?(?:ba)?sh\s+(.*)$", re.S)
+
+
+def runs_dispatcher(cmd):
+    m = SHELL_RE.match(cmd or "")
+    if not m:
+        return False
+    rest = m.group(1)
+    while rest.startswith("-") or rest.startswith("+"):        # the shell's own options
+        opt, _, rest = rest.partition(" ")
+        rest = rest.lstrip()
+        if opt.startswith("-") and not opt.startswith("--") and "c" in opt:
+            return False                                         # -c: the rest is text to run, not a script
+        if opt in ("-o", "+o", "-O", "+O", "--rcfile", "--init-file"):
+            _, _, rest = rest.partition(" ")                     # an option that takes a word
+            rest = rest.lstrip()
+    script, found, after = rest.partition("conduct/dispatch.sh")
+    # the script is the first word (its path may hold spaces, but nothing a shell would act on)
+    return bool(found) and (after == "" or after[0].isspace()) and not re.search(r"[;|&<>$`\"']", script)
 
 
 def other_dispatchers(live, exclude_pid=None):
@@ -1650,7 +1668,7 @@ def other_dispatchers(live, exclude_pid=None):
     mine = set(r["pid"] for r in live)
     me = os.getpid()
     return [(pid, cmd[:110]) for pid, cmd in list_processes()
-            if DISPATCHER_RE.match(cmd) and pid not in mine and pid != me and str(pid) != str(exclude_pid or "")]
+            if runs_dispatcher(cmd) and pid not in mine and pid != me and str(pid) != str(exclude_pid or "")]
 
 
 def shorten(cmd, limit=200):
