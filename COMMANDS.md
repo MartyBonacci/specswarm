@@ -472,7 +472,13 @@ The mentor→builder headless dispatch loop, extracted from the four-minds pilot
 
 Scaffolds the current directory as a mentor directory: `MENTOR-KICKOFF.md` (the standing role), `process/escalation-boundary.md` (three lanes: self-resolve / fresh-context subagent / genuine human decision), `process/PARKING-LOT.md` (verbatim idea capture), `.specswarm/conduct/config`, and a **SessionStart hook** that injects the kickoff role into every session — making the mentor role structural instead of a paste-after-every-`/clear` ritual. Idempotent; merges (never clobbers) existing `.claude/settings.json`. Restart the session after running so the hook fires; then `/ss:watchdog start` gives you push notifications for every dispatch's completion or death.
 
-**Usage:** `/ss:mentor-init "<project name>" --builder-dir <path-to-builder-repo>`
+**Since v7.22.0** it also asks who the owner is and does three more things. Run it again in an existing mentor directory at any time: it appends the settings newer versions added and replaces nothing.
+
+- **The owner's words.** With `WORDS=on` (the default for a new mentor directory; a config without the line means off), the owner's messages to the mentor of 500 characters or more are kept word for word, dated, in `.specswarm/mentor/owner-words.md`, and the mentor directory's `CLAUDE.md` loads that file. The plugin's hooks rebuild it after every turn and before every compaction; no model is involved. An append-only archive beside it keeps every message. The file has a budget (`WORDS_MAX_TOKENS`, 40000 by default): when the messages no longer fit, the newest are kept and the file says where the rest are. Builders never receive it. A session in the mentor directory opens with a `Mentor memory:` line that says `NEEDS A LOOK` when something is wrong.
+- **Stack laws through a builder.** The mentor writes the owner's rules down in the owner's own words; `lib/conduct/laws-brief.sh --laws-file <file>` makes a brief; a builder states the laws in the repo, writes each check and proves it. `--refresh` makes the brief for a setup that needs a look. The dispatcher asks before every builder, and the session start asks once, whether the builder tree's stack-law setup is still current.
+- **What it noticed.** A `.env` in the builder tree, paths that are not committed, a repository without a remote, no stack laws yet: each with what to do about it before the first dispatch.
+
+**Usage:** `/ss:mentor-init "<project name>" --builder-dir <path-to-builder-repo> [--owner "<name>"]`
 
 ---
 

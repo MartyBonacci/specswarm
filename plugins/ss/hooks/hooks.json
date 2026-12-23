@@ -1,5 +1,5 @@
 {
-  "description": "SpecSwarm hooks for continuous build execution, auto-initialization, orientation, references verification, constitutional enforcement, quality checking, and adversarial task verification (v7.4.0)",
+  "description": "SpecSwarm hooks for continuous build execution, auto-initialization, orientation, references verification, constitutional enforcement, quality checking, and adversarial task verification (v7.4.0), and the mentor's words file (v7.22.0)",
   "hooks": {
     "Setup": [
       {
@@ -58,6 +58,20 @@
           {
             "type": "command",
             "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/verify-queue-prompt.sh\""
+          },
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/mentor-words-hook.sh\""
+          }
+        ]
+      }
+    ],
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/mentor-words-hook.sh\""
           }
         ]
       }

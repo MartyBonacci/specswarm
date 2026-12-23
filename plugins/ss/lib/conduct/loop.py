@@ -1438,6 +1438,9 @@ def cmd_postrun(a):
         facts = collect_facts(a.tree, pre, rep, brief)
     except Exception as e:
         summary["errors"].append("facts: %s: %s" % (type(e).__name__, e))
+    if meta.get("laws_note") and facts.get("ok"):
+        # asked by dispatch.sh before the builder started (lib/laws/setup.sh check)
+        facts.setdefault("notes", []).append("before this run, the tree's stack-law setup needed a look: %s" % meta["laws_note"])
 
     # review
     rv = {"ran": False, "verdict": "did-not-run", "reason": None}
@@ -1635,6 +1638,11 @@ def orphan_runs(root, live):
     return out
 
 
+# A shell that RUNS the dispatcher: `bash …/conduct/dispatch.sh <name> …`. A command line that only mentions
+# the path (an editor, a grep, a `bash -c "…"` whose text holds it) is not one.
+DISPATCHER_RE = re.compile(r"^(?:\S*/)?(?:ba)?sh\s+(?:-[abd-zA-Z]\S*\s+)*\S*conduct/dispatch\.sh(?:\s|$)")
+
+
 def other_dispatchers(live, exclude_pid=None):
     """Conduct dispatchers on this machine that are not this mentor directory's own runs."""
     if os.environ.get("SS_CONDUCT_STATUS_OWN_ONLY"):       # the fixture suite: a real dispatch on this machine must not change what it sees
@@ -1642,8 +1650,7 @@ def other_dispatchers(live, exclude_pid=None):
     mine = set(r["pid"] for r in live)
     me = os.getpid()
     return [(pid, cmd[:110]) for pid, cmd in list_processes()
-            if "conduct/dispatch.sh" in cmd and pid not in mine and pid != me and str(pid) != str(exclude_pid or "")
-            and not cmd.startswith(("grep", "pgrep", "rg "))]
+            if DISPATCHER_RE.match(cmd) and pid not in mine and pid != me and str(pid) != str(exclude_pid or "")]
 
 
 def shorten(cmd, limit=200):

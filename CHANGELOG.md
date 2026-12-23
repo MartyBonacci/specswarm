@@ -5,6 +5,50 @@ All notable changes to SpecSwarm and SpecSwarm plugins will be documented in thi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.22.0] - Unreleased - Mentor setup: the owner's words, stack laws through a builder, a second run
+
+`/ss:mentor-init` stamped five files and stopped. Three things a mentor directory needs were left to whoever remembered them.
+
+**The owner's reasons.** A mentor session runs for weeks, and Claude Code summarizes it again and again. In the pilot the mentor had been summarized 48 times in 32 days; at the median, about 259K tokens of conversation became a summary of about 16K characters. The owner's rulings survived as one-line labels, and the reasons behind them were lost. Asked six questions that turned on its owner's earlier rulings, that mentor made the owner's call in four. A fresh mentor that started with the owner's own longer messages loaded made all six and gave the date and the reason for each (one run each, graded by the author; the whole file was loaded, about 115K tokens). A file of only the longest messages kept the rulings and lost reasons.
+
+**Stack laws.** v7.20.0 put the owner's rules and their checks into `/ss:init`, a command for a session that sits in the repo with the owner. In the mentor pattern nobody is in that seat: the owner talks to the mentor, the mentor does not write in the repo, and a builder runs headless, usually without plugins, with nobody to ask. And the question "is the setup still current?" was asked at session start in the folder of that session: for a mentor, a folder where the laws do not live.
+
+**An existing mentor directory.** The scaffold only created missing files, so a directory made by an older version never learned of a setting a newer one added.
+
+### Added
+
+- **The owner's words file** (`lib/mentor/words.py`). With `WORDS=on` in `.specswarm/conduct/config`, the owner's messages to the mentor of 500 characters or more are kept word for word, dated, oldest first, in `.specswarm/mentor/owner-words.md`. The mentor directory's `CLAUDE.md` gets one marked block that imports the file, so the mentor has it at every start and gets it back after every compaction. No model writes it and nothing is summarized.
+  - What counts as "the owner typed it": turns of the conversations held in the mentor directory, without tool results, harness reminders, compaction summaries, side conversations of helper agents, and turns a program sent (a headless run started in that folder, a task notice). The prompt history fills in for a conversation file that is gone.
+  - An append-only archive (`.specswarm/mentor/archive/messages.jsonl`) keeps every message, so the words outlive the conversation files, which Claude Code deletes after 30 days by default.
+  - A budget: `WORDS_MAX_TOKENS` (40000 by default, 0 = none). When the messages no longer fit, the newest are kept whole and the file says how many were left out and where they are. `WORDS_MIN_CHARS` sets the 500.
+  - Text that looks like a credential is masked in the words file.
+  - `words.py link` writes the block (an existing `CLAUDE.md` is kept, the block goes at its end; `unlink` takes exactly the block out again), adds `.specswarm/mentor/` to `.gitignore` when the directory is inside a git repository, and refuses when the mentor directory is itself the builder tree.
+- **Hooks that keep it current** (`hooks/mentor-words-hook.sh`, on `Stop` and on the new `PreCompact` event). In a mentor directory with `WORDS=on` it rebuilds the file after every turn and just before a compaction. It prints nothing, always exits 0, calls no model, and does nothing anywhere else.
+- **A `Mentor memory:` line at session start** in a mentor directory with `WORDS=on`: how many messages the file holds and how many did not fit. It says `NEEDS A LOOK`, and asks the mentor to tell the owner, when the file was never built, when `CLAUDE.md` no longer loads it, when a tree below the mentor directory is approved to load files from outside itself (a session there would receive the words), or when the words could be committed to git. Above 400K tokens it also states the size of the conversation.
+- **Stack laws through a builder.** `lib/conduct/laws-brief.sh --laws-file <file>` turns the owner's rules, as the mentor wrote them down, into a brief in the conduct grammar: the builder follows Step 6.9 of `/ss:init` from the plugin's own text, as a headless builder, through the two scripts. `--refresh` makes the brief for a setup that needs a look, quoting what `lib/laws/setup.sh check` said. `/ss:mentor-init` step 4 walks the mentor through it: ask the owner, write their words down, read them back, dispatch, verify.
+- **"Is the tree's stack-law setup current?" is asked without anyone remembering.** `dispatch.sh` asks before every builder, of the tree that builder will work in: when the setup needs a look, the launch output has a `laws:` line and the FACTS of the run carry it. A session in a mentor directory asks once at its start, of the builder tree. Neither ever blocks, and both are silent when all is current or the tree has no stack laws.
+- **`/ss:mentor-init` asks who the owner is** (`scaffold.sh --owner`), and **can be run again** in an existing mentor directory. A second run appends the settings the current template has and the config lacks, each with its comment, and replaces no file and no setting. `LEAN` and `WORDS` change what builders and the mentor are given, so they are appended only when the caller says which way (`--lean on|off`, `--words on|off`). When the owner's `MENTOR-KICKOFF.md` is not the current template's, the current one is written beside it as `MENTOR-KICKOFF.md.new`.
+- **What the scaffold noticed about the builder tree**, each with what to do: a `.env` (a builder can read it), paths that are not committed (a builder in a worktree does not see them), no remote (do not order a push), no stack laws yet.
+- Kickoff template: the owner's words, stack laws through a builder, and five rules learned the hard way (at most two builders at once; commit the spec before you brief from it; tests use a test database only; name the branch a builder may push; a fresh builder per slice).
+- `plugins/ss/test-fixtures/v7.22-mentor-setup.sh`: the suite for all of the above, hermetic, with a stand-in `claude`.
+
+### Changed
+
+- **The owner's words stay with the mentor.** A mentor directory's `CLAUDE.md` that loads the words file is kept out of every builder: also with `LEAN=off`, and with `--full-profile`. (With `LEAN=on` it already was, since v7.21.0.) The settings layer written for this holds only the exclusion: plugins and MCP servers are left as they were.
+- "Another mentor directory's dispatcher is running" counted every process whose command line mentioned `conduct/dispatch.sh`, so an editor or a search on that file made `STATUS.md` and the session-start line say a dispatcher was running. Only a shell that runs the script counts now.
+- A project name with `&`, `|` or a backslash came out of the scaffold garbled. It comes out as typed.
+- Version 7.22.0 in `plugin.json` (ss, ss-status, the specswarm stub), `marketplace.json`, README and the cheat sheet.
+
+### For a mentor directory you already have
+
+Nothing changes until you run `/ss:mentor-init` there again. A config without a `WORDS` line means off: no file is written, no line is printed, and `CLAUDE.md` is not touched. The new `laws:` line and the session-start line about the builder tree appear only when that tree has stack laws and their setup needs a look.
+
+### Limits
+
+- The words file is what the owner typed in the mentor directory. Rulings given as short replies ("yes", "option 2") are below the 500 characters and are not in it; the measured mentor above also had its memory index.
+- The measurement above was made with the whole file loaded. With the default budget a long-running mentor keeps only its newest messages in the file; older ones are in the archive, and the file says so. Raise `WORDS_MAX_TOKENS` if your context window allows.
+- Helper agents that the mentor starts from the mentor directory load its `CLAUDE.md` and so receive the words. Run reviewers from the builder tree.
+
 ## [7.21.0] - 2026-12-22 - The loop around the builder: measured facts, a fresh reviewer, a decision queue, a status file
 
 `/ss:conduct` sent a builder and then described, in prose, what the mentor should check. In the pilot the dispatcher came from, the things the script did by itself held and the things a document asked for faded: the report header the script appends held in 205 of 210 runs, while "have a fresh reader check the builder's work" was followed zero times in two months, and "a fresh builder per slice" lapsed until 31 of 33 dispatches in one week were resumes at a median of 571K tokens. So the checking moved into the dispatcher. It ran that way in the pilot for three weeks (about 60 dispatches), then in a second, unrelated project from a copy with no file changed.
