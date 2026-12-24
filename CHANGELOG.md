@@ -5,7 +5,7 @@ All notable changes to SpecSwarm and SpecSwarm plugins will be documented in thi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [7.22.0] - Unreleased - Mentor setup: the owner's words, stack laws through a builder, a second run
+## [7.22.0] - 2026-12-23 - Mentor setup: the owner's words, stack laws through a builder, a second run
 
 `/ss:mentor-init` stamped five files and stopped. Three things a mentor directory needs were left to whoever remembered them.
 
