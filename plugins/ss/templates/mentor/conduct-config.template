@@ -96,3 +96,18 @@ TEST_RUN_RE=
 # and systemd user services, space-separated.
 BUSY_RE=
 STATUS_SERVICES=
+
+# ── The owner's words (v7.22.0) ──────────────────────────────────────────────
+# The owner's longer messages to the mentor are kept word for word, dated, in
+# .specswarm/mentor/owner-words.md, and this directory's CLAUDE.md loads that
+# file, so the mentor still has the reasons behind the rulings after its
+# conversation was summarized (on | off). A config without this line means off.
+# Builders never receive the file. It holds what the owner typed here: keep
+# .specswarm/mentor/ out of git.
+WORDS=on
+# A message this long or longer goes into the file (characters).
+WORDS_MIN_CHARS=500
+# The file's budget in tokens, roughly. When the messages no longer fit, the
+# newest are kept and the file says where the rest are. With a large context
+# window you can afford more; 0 = no budget.
+WORDS_MAX_TOKENS=40000

@@ -23,8 +23,10 @@ fi
 # .specswarm/conduct): one line on what is running there and what waits on the
 # owner. It only reads: `status.sh --line` writes nothing.
 CONDUCT_LINE=""
+CONDUCT_FOUND=""
 for CONDUCT_HOME in "$PWD" "$REPO_ROOT"; do
   if [ -f "${CONDUCT_HOME}/.specswarm/conduct/config" ]; then
+    CONDUCT_FOUND=1
     CONDUCT_STATUS="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lib/conduct/status.sh"
     if [ -f "$CONDUCT_STATUS" ]; then
       CONDUCT_LINE=$(cd "$CONDUCT_HOME" && bash "$CONDUCT_STATUS" --line 2>/dev/null || true)
@@ -32,8 +34,47 @@ for CONDUCT_HOME in "$PWD" "$REPO_ROOT"; do
     break
   fi
 done
+[ -n "$CONDUCT_FOUND" ] || CONDUCT_HOME=""
 if [ -n "$CONDUCT_LINE" ]; then
   if [ -n "$LAWS_LINE" ]; then LAWS_LINE="${LAWS_LINE} ${CONDUCT_LINE}"; else LAWS_LINE="$CONDUCT_LINE"; fi
+fi
+
+# Mentor directory (v7.22.0). Two more lines there, both read-only except that the
+# owner's words file is brought up to date first (it lives under .specswarm/mentor/):
+#   - "Mentor memory: …": the state of the owner's words file, when the config says WORDS=on
+#   - "Stack laws in <tree>: …": whether the builder tree's stack-law setup needs a look.
+#     The laws live in the builder's repo, not here, so the line above (for this folder) is silent.
+if [ -n "$CONDUCT_HOME" ] && [ -f "${CONDUCT_HOME}/.specswarm/conduct/config" ]; then
+  MENTOR_CFG="${CONDUCT_HOME}/.specswarm/conduct/config"
+  mcfg() { { grep -a -E "^${1}=" "$MENTOR_CFG" 2>/dev/null || true; } | head -n1 | cut -d= -f2-; }
+  SS_PLUGIN="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+  MENTOR_LINES=""
+  case "$(mcfg WORDS | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')" in
+    on)
+      if [ -f "$SS_PLUGIN/lib/mentor/words.py" ] && command -v python3 >/dev/null 2>&1; then
+        TRANSCRIPT=""
+        if [ ! -t 0 ]; then
+          HOOK_INPUT=$(cat 2>/dev/null || true)
+          TRANSCRIPT=$(printf '%s' "$HOOK_INPUT" | jq -r '.transcript_path // empty' 2>/dev/null || true)
+        fi
+        CLAUDE_PROJECT_DIR="$CONDUCT_HOME" bash "$SS_PLUGIN/hooks/mentor-words-hook.sh" </dev/null >/dev/null 2>&1 || true
+        MENTOR_LINES=$(python3 "$SS_PLUGIN/lib/mentor/words.py" health --line --root="$CONDUCT_HOME" --owner="$(mcfg OWNER)" --transcript="$TRANSCRIPT" 2>/dev/null || true)
+      fi
+      ;;
+  esac
+  BUILDER_TREE="$(mcfg BUILDER_DIR)"
+  # (when the builder tree IS this folder, the line near the top of this hook has already said it)
+  if [ -n "$BUILDER_TREE" ] && [ -d "$BUILDER_TREE" ] && [ "$(cd "$BUILDER_TREE" 2>/dev/null && pwd -P)" != "$(cd "$CONDUCT_HOME" 2>/dev/null && pwd -P)" ] \
+     && [ -f "$BUILDER_TREE/.specswarm/laws.md" ] && [ -f "$SS_PLUGIN/lib/laws/setup.sh" ]; then
+    # for a mentor the remedy is a builder with the refresh brief, not /ss:init in this folder
+    TREE_LAWS=$(bash "$SS_PLUGIN/lib/laws/setup.sh" check --root "$BUILDER_TREE" --line 2>/dev/null | sed -e 's| Run /ss:init --laws\.$| Send a builder with the refresh brief (/ss:mentor-init, step 4).|' || true)
+    if [ -n "$TREE_LAWS" ]; then
+      MENTOR_LINES="${MENTOR_LINES}${MENTOR_LINES:+ }In the builder tree $(basename "$BUILDER_TREE"): ${TREE_LAWS}"
+    fi
+  fi
+  if [ -n "$MENTOR_LINES" ]; then
+    if [ -n "$LAWS_LINE" ]; then LAWS_LINE="${LAWS_LINE} ${MENTOR_LINES}"; else LAWS_LINE="$MENTOR_LINES"; fi
+  fi
 fi
 
 # emit <message>: the message goes to the person; the stack-law line and the

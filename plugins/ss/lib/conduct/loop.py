@@ -1438,6 +1438,9 @@ def cmd_postrun(a):
         facts = collect_facts(a.tree, pre, rep, brief)
     except Exception as e:
         summary["errors"].append("facts: %s: %s" % (type(e).__name__, e))
+    if meta.get("laws_note") and facts.get("ok"):
+        # asked by dispatch.sh before the builder started (lib/laws/setup.sh check)
+        facts.setdefault("notes", []).append("before this run, the tree's stack-law setup needed a look: %s" % meta["laws_note"])
 
     # review
     rv = {"ran": False, "verdict": "did-not-run", "reason": None}
@@ -1635,6 +1638,29 @@ def orphan_runs(root, live):
     return out
 
 
+# A shell that RUNS the dispatcher: `bash [options] …/conduct/dispatch.sh <name> …`. A command line that
+# only mentions the path (an editor, a grep, a `bash -c "…"` whose text holds it) is not one.
+SHELL_RE = re.compile(r"^(?:\S*/)?(?:ba)?sh\s+(.*)$", re.S)
+
+
+def runs_dispatcher(cmd):
+    m = SHELL_RE.match(cmd or "")
+    if not m:
+        return False
+    rest = m.group(1)
+    while rest.startswith("-") or rest.startswith("+"):        # the shell's own options
+        opt, _, rest = rest.partition(" ")
+        rest = rest.lstrip()
+        if opt.startswith("-") and not opt.startswith("--") and "c" in opt:
+            return False                                         # -c: the rest is text to run, not a script
+        if opt in ("-o", "+o", "-O", "+O", "--rcfile", "--init-file"):
+            _, _, rest = rest.partition(" ")                     # an option that takes a word
+            rest = rest.lstrip()
+    script, found, after = rest.partition("conduct/dispatch.sh")
+    # the script is the first word (its path may hold spaces, but nothing a shell would act on)
+    return bool(found) and (after == "" or after[0].isspace()) and not re.search(r"[;|&<>$`\"']", script)
+
+
 def other_dispatchers(live, exclude_pid=None):
     """Conduct dispatchers on this machine that are not this mentor directory's own runs."""
     if os.environ.get("SS_CONDUCT_STATUS_OWN_ONLY"):       # the fixture suite: a real dispatch on this machine must not change what it sees
@@ -1642,8 +1668,7 @@ def other_dispatchers(live, exclude_pid=None):
     mine = set(r["pid"] for r in live)
     me = os.getpid()
     return [(pid, cmd[:110]) for pid, cmd in list_processes()
-            if "conduct/dispatch.sh" in cmd and pid not in mine and pid != me and str(pid) != str(exclude_pid or "")
-            and not cmd.startswith(("grep", "pgrep", "rg "))]
+            if runs_dispatcher(cmd) and pid not in mine and pid != me and str(pid) != str(exclude_pid or "")]
 
 
 def shorten(cmd, limit=200):

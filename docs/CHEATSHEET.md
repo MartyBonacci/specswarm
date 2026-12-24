@@ -2,7 +2,7 @@
 
 **Fast reference for common SpecSwarm commands and workflows.**
 
-**Version**: v7.21.0 | **Commands**: 23 visible + 11 internal = 34 total | **Language-Agnostic**
+**Version**: v7.22.0 | **Commands**: 23 visible + 11 internal = 34 total | **Language-Agnostic**
 
 **TL;DR (v7.17.0):** `/ss:init` once, then `/ss:go "<feature>"` — the full ladder runs itself, pausing only for the assumptions review, the batched decision sheet, sighted gates, and the ship blessing (`/ss:ship`).
 
@@ -19,7 +19,7 @@
 
 # Verify
 /plugin list
-# Should show: ss v7.21.0
+# Should show: ss v7.22.0
 ```
 
 ---
@@ -112,7 +112,7 @@
 | `/ss:overnight` | v7.10.0 | Autonomous unattended chunk run | `/ss:overnight check` |
 | `/ss:bakeoff` | v7.16.0 | Taste-heavy choice → N candidates → pinned winner | `/ss:bakeoff "hero palette" --candidates 3` |
 | `/ss:conduct` | v7.18.0 | Dispatch a headless builder + independently verify | `/ss:conduct ff2 --prompt-file prompts/ff2.md` |
-| `/ss:mentor-init` | v7.18.0 | Scaffold a mentor directory (role hook, lanes, parking lot) | `/ss:mentor-init "My App" --builder-dir ./my-app` |
+| `/ss:mentor-init` | v7.18.0 | Set up a mentor directory or bring one up to date (role hook, lanes, the owner's words, stack laws through a builder) | `/ss:mentor-init "My App" --builder-dir ./my-app` |
 
 **Env knobs (v7.13.0+):** `SPECSWARM_SLICE_GATES=block|warn|off` (per-task build+lint gate, default `block`) · `SPECSWARM_VERIFY_QUEUE_LIST_MAX` (Stop-hook list threshold, default 8)
 
@@ -426,7 +426,7 @@ project-root/
 ## Version Information
 
 This cheat sheet is for:
-- **SpecSwarm**: v7.21.0
+- **SpecSwarm**: v7.22.0
   - **34 commands** (23 visible + 11 internal)
   - **6 multi-agent subagents** with v7.7.0 explicit model assignments (5 opus, 1 haiku)
   - Natural language core (`build`, `fix`, `ship`, `modify`)
@@ -442,6 +442,7 @@ This cheat sheet is for:
   - **AUTO-MAGIC Epic (v7.13.0–v7.17.0):** taste model (distilled rulings that accrete automatically), assume-first clarify (provenance-cited `## Assumptions` ledger), per-task build+lint slice gates, NEEDS-SIGHTED gate on visual slices, ruling distiller (chunk N's catch fires in chunk N+1), overnight auto-resume, `/ss:bakeoff` calibration loop, `[DECIDED-BY-DATA]` markers, and `/ss:go` — the whole ladder in one command (≤4 human touchpoints per chunk)
   - **CONDUCT (v7.18.0):** the mentor→builder loop extracted from ~500 production dispatches — `/ss:conduct` (hardened headless dispatch + independent verification protocol + six failure-mode resume recipes), `/ss:mentor-init` (mentor scaffold with SessionStart role hook), watchdog conduct-run monitoring
   - **The loop around the builder (v7.21.0):** after every `/ss:conduct` run the dispatcher measures the tree (FACTS), has a fresh read-only reviewer read the diff (REVIEW), files the builder's questions with ids (`process/DECISIONS.md`) and writes `STATUS.md`; it refuses to resume an oversized session, and `LEAN=on` starts builders without plugins and MCP servers
+  - **Mentor setup (v7.22.0):** `/ss:mentor-init` keeps the owner's longer messages to the mentor word for word (`.specswarm/mentor/owner-words.md`, loaded through the mentor directory's `CLAUDE.md`, rebuilt by hooks, never given to a builder), has a builder write the stack-law checks from the owner's words (`lib/conduct/laws-brief.sh`), and can be run again to bring an older mentor directory up to date without replacing anything
 
 Check your version:
 ```bash

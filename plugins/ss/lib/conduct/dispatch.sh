@@ -25,6 +25,8 @@
 #   2. LEAN BUILDER   with LEAN=on the builder runs without the user's plugins
 #                     and MCP servers and without the mentor directory's own
 #                     CLAUDE.md. --full-profile turns this off for one run.
+#                     (v7.22.0: a mentor CLAUDE.md that loads the owner's words
+#                     is kept out of every builder, whatever LEAN says.)
 #   3. STANDING RULES lib/conduct/standing-rules.md rides on every brief.
 #   4. POST-RUN       FACTS measured from git, a fresh read-only REVIEWER on the
 #                     run's diff, every DECISIONS FOR <owner> line filed in
@@ -449,9 +451,42 @@ if [ "$LEAN" = "on" ] && [ -f "$LOOP" ]; then
   else
     echo "lean: the settings layer could not be written; this builder runs with the full profile" | tee -a "$RUN_DIR/dispatcher.log"
   fi
-elif [ -z "$LEAN_SET" ] && [ -z "$FULL_PROFILE" ]; then
-  echo "lean: off. This builder loads every plugin and MCP server you have, with the permissions it runs under."
-  echo "      Set LEAN=on in ${CONFIG_FILE} to start builders without them (LEAN=off silences this note)."
+else
+  # The owner's words (v7.22.0). A mentor directory's CLAUDE.md that loads the
+  # owner's words file is never handed to a builder, lean or not, --full-profile
+  # or not: those are the owner's conversations with the mentor. (A builder does
+  # not follow that import anyway, because the file lies outside its own tree;
+  # this takes the header away too and does not depend on that.)
+  if [ -f "$LOOP" ] && [ -f "$MENTOR_DIR/CLAUDE.md" ] && grep -q -E 'specswarm:owner-words|^[[:space:]]*@\.specswarm/mentor/owner-words\.md' "$MENTOR_DIR/CLAUDE.md" 2>/dev/null; then
+    if python3 "$LOOP" lean-settings --keep-plugins --out="$RUN_DIR/builder-settings.json" --exclude="$(__realpath "$MENTOR_DIR/CLAUDE.md")" >/dev/null 2>>"$RUN_DIR/dispatcher.log"; then
+      ARGS+=(--settings "$RUN_DIR/builder-settings.json")
+      printf 'owner_words=kept_out\n' >> "$RUN_DIR/meta"
+    else
+      echo "WARNING: the settings layer that keeps the mentor directory's CLAUDE.md (it loads the owner's words) out of this builder could not be written" | tee -a "$RUN_DIR/dispatcher.log"
+    fi
+  fi
+  if [ -z "$LEAN_SET" ] && [ -z "$FULL_PROFILE" ]; then
+    echo "lean: off. This builder loads every plugin and MCP server you have, with the permissions it runs under."
+    echo "      Set LEAN=on in ${CONFIG_FILE} to start builders without them (LEAN=off silences this note)."
+  fi
+fi
+
+# ── Is the tree's stack-law setup still current? (v7.22.0) ───────────────────
+# WHY: `/ss:init` writes the stack laws and their checks once. Whether they are
+# still current (a law without a check, the owner's words changed, a dependency
+# that moved a major version, a newer runner) was looked at only when someone
+# remembered to run init again: in the pilot, never. The session-start hook asks
+# in the mentor's own folder, where the laws do not live. So the question is
+# asked here, of the tree the builder is about to work in, on every dispatch. It
+# only reads, it never blocks a dispatch, and it says nothing when all is
+# current or the tree has no stack laws.
+LAWS_SETUP="${PLUGIN_DIR}/lib/laws/setup.sh"
+if [ -f "$BUILDER_DIR/.specswarm/laws.md" ] && [ -f "$LAWS_SETUP" ]; then
+  LAWS_NOTE="$(bash "$LAWS_SETUP" check --root "$BUILDER_DIR" --line 2>/dev/null | tr '\n' ' ' | sed -e 's/[[:space:]]*$//' -e 's| Run /ss:init --laws\.$| A builder deals with it: /ss:mentor-init step 4 makes the refresh brief.|' || true)"
+  if [ -n "$LAWS_NOTE" ]; then
+    echo "laws: ${LAWS_NOTE}"
+    printf 'laws_note=%s\n' "$LAWS_NOTE" >> "$RUN_DIR/meta"
+  fi
 fi
 
 # ── Tell the builder who it is (v7.19.4) ─────────────────────────────────────
